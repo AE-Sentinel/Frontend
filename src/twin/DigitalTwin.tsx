@@ -42,7 +42,7 @@ function quayView(s: { x: number; z: number; beam: number; length: number; deckY
 /** 관제 대시보드(_maestro 구성): KPI 띠 + [3D 트윈 카드 | 오른쪽 열(AI 대응 가이드·계류삭·최근 이벤트)].
  *  선택 선박은 주소 `?vessel=`로 공유해 사이드바·선석 토글·3D 장면이 같은 값을 사용. */
 export function DigitalTwin({ live, demo = false }: { live: LiveData; demo?: boolean }) {
-  const { lines, vessels, bollards, loaded, error, reload, liveReadings, summary, guidance } = live;
+  const { lines, vessels, bollards, loaded, error, reload, liveReadings, summary } = live;
   const [params, setParams] = useSearchParams();
   const portCalls = usePortCalls(demo);
   const marine = useMarine(demo);
@@ -433,8 +433,8 @@ export function DigitalTwin({ live, demo = false }: { live: LiveData; demo?: boo
         </section>
 
         <aside className="dash-rail" aria-label="AI 대응 가이드">
-          {!demo && <TensionPanel lines={lines} onSelectLine={openLine} />}
-          <GuidancePanel guidance={guidance} demo={demo} onOpenEvent={setEventId} />
+          {!demo && <TensionPanel lines={lines} onSelectLine={openLine} always />}
+          <GuidancePanel demo={demo} />
         </aside>
         <div className="dash-row" role="region" aria-label="해양·입출항·이벤트">
           <MarinePanel data={marine.data} error={marine.error} demo={demo} />

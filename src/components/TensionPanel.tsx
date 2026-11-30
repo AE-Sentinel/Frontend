@@ -9,11 +9,46 @@ const BADGE: Record<TensionTone, string> = { DANGER: "DANGER", NORMAL: "NORMAL",
 const hms = (iso: string) =>
   new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
-/** 장력센서별 변화량, 켜짐 기준, 해제 기준, 경고 상태. 장력 데이터가 없으면 표시하지 않음. */
-export function TensionPanel({ lines, onSelectLine }: { lines: LineStatus[]; onSelectLine?: (line: LineStatus) => void }) {
+/** 센서별 변화량, 켜짐 기준, 해제 기준, 경고 상태. always면 수신 전에도 센서 1, 2를 "수신 대기"로 표시. */
+export function TensionPanel({
+  lines,
+  onSelectLine,
+  always = false,
+}: {
+  lines: LineStatus[];
+  onSelectLine?: (line: LineStatus) => void;
+  always?: boolean;
+}) {
   const now = useNow(lines.some((l) => l.tension));
-  const items = tensionLines(lines, now);
-  if (!items.length) return null;
+  const items = tensionLines(lines, now, false);
+  if (!items.length) {
+    if (!always) return null;
+    return (
+      <Panel title={TENSION_METHOD} className="pn-tension" actions={<span>단위 {TENSION_UNIT}</span>}>
+        <ul className="tn-list">
+          {[1, 2].map((ch) => (
+            <li key={ch}>
+              <div className="tn-row tn-row--OFF">
+                <span className="tn-name">
+                  <b>센서 {ch}</b>
+                </span>
+                <span className="badge badge--OFFLINE">
+                  <span className="dot dot--OFFLINE" />
+                  수신 대기
+                </span>
+                <dl className="tn-vals is-stale">
+                  <div><dt>변화량</dt><dd>—</dd></div>
+                  <div><dt>켜짐 기준</dt><dd>—</dd></div>
+                  <div><dt>해제 기준</dt><dd>—</dd></div>
+                </dl>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="tn-note">게이트웨이에서 아직 받은 데이터가 없습니다. 게이트웨이를 실행하면 측정값이 표시됩니다.</p>
+      </Panel>
+    );
+  }
   const latest = items.reduce((a, b) => (Date.parse(b.t.observedAt) > Date.parse(a.t.observedAt) ? b : a));
   const live = !latest.view.stale && latest.t.link === "OK";
   return (

@@ -450,8 +450,6 @@ export interface LiveData {
   realtimeState: RealtimeConnectionState;
   lastRealtimeAt: string | null;
   liveReadings: Record<string, LiveSensorReading>;
-  /** 최근 주의·위험 경보의 AI 대응 가이드(대시보드 오른쪽 열 맨 위). */
-  guidance?: GuidanceSnapshot | null;
   /** 시연 모드의 메모리 쓰기 작업. 없으면 운영 REST API를 사용함. */
   mooring?: MooringOps;
 }
@@ -464,16 +462,6 @@ export interface MooringOps {
   }): Promise<Vessel>;
   attachLine(lineId: string, vesselId: string): Promise<unknown>;
   createLine(body: { siteId: string; berthId: string; bollardId: string; vesselId: string }): Promise<unknown>;
-}
-
-export interface GuidanceSnapshot {
-  eventId?: string | null;
-  lineId: string;
-  riskLevel: RiskLevel;
-  riskScore: number;
-  at: string;
-  guidance?: GuidanceContent | null;
-  message?: string | null;
 }
 
 /** WebSocket frames streamed by the AI assistant for one question (`requestId`).

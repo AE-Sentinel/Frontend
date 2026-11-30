@@ -20,8 +20,6 @@ import { setPiezoBands } from "../lib/piezo";
 import type {
   Bollard,
   DashboardSummary,
-  EventRecord,
-  GuidanceSnapshot,
   LineStatus,
   LiveData,
   LiveSensorReading,
@@ -48,34 +46,6 @@ function readingFromEvent(
     sensorId,
     freqHz,
     loadRatio: typeof loadRatio === "number" && Number.isFinite(loadRatio) ? loadRatio : null,
-  };
-}
-
-/** 가장 최근 주의·위험 이벤트의 대응 가이드(이벤트 목록은 최신순). */
-function guidanceFromEvents(events: EventRecord[]): GuidanceSnapshot | null {
-  const e = events.find((x) => x.riskLevel !== "NORMAL" && (x.responseGuidance || x.alertMessage));
-  return e
-    ? {
-        eventId: e.eventId,
-        lineId: e.lineId,
-        riskLevel: e.riskLevel,
-        riskScore: e.riskScore,
-        at: e.occurredAt,
-        guidance: e.responseGuidance?.guidance ?? null,
-        message: e.alertMessage ?? null,
-      }
-    : null;
-}
-
-function guidanceFromWs(msg: WsMessage): GuidanceSnapshot {
-  return {
-    eventId: msg.data.lastEventId ?? null,
-    lineId: msg.data.lineId,
-    riskLevel: msg.data.riskLevel,
-    riskScore: msg.data.riskScore,
-    at: msg.data.occurredAt ?? msg.sentAt,
-    guidance: msg.data.responseGuidance?.guidance ?? null,
-    message: msg.data.alertMessage ?? null,
   };
 }
 
@@ -202,7 +172,6 @@ export function AppLayout() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [liveReadings, setLiveReadings] = useState<Record<string, LiveSensorReading>>({});
   const [riskAlert, setRiskAlert] = useState<WsMessage | null>(null);
-  const [guidance, setGuidance] = useState<GuidanceSnapshot | null>(null);
   const loadedRef = useRef(false);
   const reloadInFlightRef = useRef(false);
 
@@ -224,9 +193,6 @@ export function AppLayout() {
       setVessels(v);
       setBollards(b);
       setSummary(s);
-      // WebSocket으로 받은 더 최근 경보는 유지
-      const fromEvents = guidanceFromEvents(events);
-      setGuidance((cur) => (cur && fromEvents && timeOf(cur.at) > timeOf(fromEvents.at) ? cur : fromEvents ?? cur));
       const eventsById = new Map(events.map((event) => [event.eventId, event]));
       setLiveReadings((prev) => {
         const next: Record<string, LiveSensorReading> = {};
@@ -292,12 +258,9 @@ export function AppLayout() {
       return;
     }
     setLines((prev) => applyWs(prev, msg));
-    if (
-      (msg.type === "risk.caution.detected" || msg.type === "risk.danger.detected")
-      && (msg.data.responseGuidance || msg.data.alertMessage)
-    ) {
+    // 위험(DANGER) 발생 시에만 조치 안내 모달. 대응 가이드 카드에는 고정 표시하지 않음.
+    if (msg.type === "risk.danger.detected" && (msg.data.responseGuidance || msg.data.alertMessage)) {
       setRiskAlert(msg);
-      setGuidance(guidanceFromWs(msg));
     }
     if (msg.data.deviceOnline === false) {
       setLiveReadings((prev) => {
@@ -346,7 +309,6 @@ export function AppLayout() {
     realtimeState: realtime.state,
     lastRealtimeAt: realtime.lastMessageAt,
     liveReadings,
-    guidance,
   };
 
   const selectVessel = (vesselId: string) => navigate(`/?vessel=${encodeURIComponent(vesselId)}`);

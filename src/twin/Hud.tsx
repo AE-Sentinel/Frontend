@@ -5,7 +5,6 @@ import { NavLink } from "react-router-dom";
 import { Siren } from "lucide-react";
 import type {
   EventRecord,
-  GuidanceSnapshot,
   LineStatus,
   LiveSensorReading,
   MarineContext,
@@ -297,44 +296,9 @@ export function TwinOverlay({
 }
 
 /** 오른쪽 열 맨 위: 최근 주의·위험 경보 요약(고정) + AI 대화(AssistantChat). */
-export function GuidancePanel({
-  guidance,
-  demo,
-  onOpenEvent,
-}: {
-  guidance: GuidanceSnapshot | null | undefined;
-  demo: boolean;
-  onOpenEvent: (eventId: string) => void;
-}) {
-  const g = guidance?.guidance;
+export function GuidancePanel({ demo }: { demo: boolean }) {
   return (
-    <Panel title="AI 대응 가이드" at={guidance?.at} className="pn-guide">
-      {!guidance && <p className="ai-note">최근 주의·위험 경보가 없습니다.</p>}
-      {guidance && (
-        <div className="guide-alert">
-          <div className="pn-row">
-            <RiskStatus risk={guidance.riskLevel} label={`${RISK_LABEL[guidance.riskLevel]} ${guidance.riskScore.toFixed(2)}`} />
-            <span className="pn-sub">{guidance.lineId}</span>
-          </div>
-          <h3 className="pn-title">{g?.headline ?? guidance.message ?? `${guidance.lineId} 경보`}</h3>
-          {g?.situation && <p className="pn-text">{g.situation}</p>}
-          {!!g?.immediateActions.length && (
-            <div className="pn-actions">
-              <strong>즉시 조치</strong>
-              <ol>
-                {g.immediateActions.map((a) => (
-                  <li key={a}>{a}</li>
-                ))}
-              </ol>
-            </div>
-          )}
-          {guidance.eventId && (
-            <button className="btn btn-accent btn-block" onClick={() => onOpenEvent(guidance.eventId!)}>
-              상세 대응 보기
-            </button>
-          )}
-        </div>
-      )}
+    <Panel title="AI 대응 가이드" className="pn-guide">
       <AssistantChat demo={demo} />
     </Panel>
   );

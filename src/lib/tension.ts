@@ -7,7 +7,7 @@ import type { LineStatus, RiskLevel, TensionBinding, TensionSnapshot } from "./t
 
 /** 0.5초 주기 프레임이 이 시간 동안 없으면 통신 끊김(게이트웨이, 인터넷, AWS 구간). */
 export const TENSION_STALE_MS = 5_000;
-/** 마지막 프레임이 이보다 오래되면 장력 표시를 끔. 시연 종료 뒤 계류삭이 기존 표시로 복귀함. */
+/** 마지막 프레임이 이보다 오래되면 3D 계류삭과 배너의 장력 표시를 끔(센서값 카드는 계속 표시). */
 export const TENSION_HIDE_MS = 30 * 60_000;
 
 export const TENSION_METHOD = "복합센서 임계값 경고";
@@ -55,10 +55,17 @@ export const isTensionAlarm = (line: Pick<LineStatus, "tension">, nowMs: number)
 
 export const fmtCount = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("ko-KR"));
 
-export function tensionLines(lines: LineStatus[], nowMs: number): { line: LineStatus; t: TensionSnapshot; view: TensionView }[] {
+const STALE_VIEW: TensionView = { tone: "OFF", label: "통신 끊김", stale: true };
+
+/** hide=false: 30분이 지난 프레임도 "통신 끊김"으로 유지(센서값 카드는 항상 표시). */
+export function tensionLines(
+  lines: LineStatus[],
+  nowMs: number,
+  hide = true,
+): { line: LineStatus; t: TensionSnapshot; view: TensionView }[] {
   return lines
     .flatMap((line) => {
-      const view = tensionView(line.tension, nowMs);
+      const view = tensionView(line.tension, nowMs) ?? (hide || !line.tension ? null : STALE_VIEW);
       return view && line.tension ? [{ line, t: line.tension, view }] : [];
     })
     .sort((a, b) => a.t.channel - b.t.channel);
