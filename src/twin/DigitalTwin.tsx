@@ -22,6 +22,7 @@ import { RealVesselCard } from "./overlays/RealVesselCard";
 import { bollardCandidates, isRegistered, registeredVessel, registerAndMoor, type RegisterForm } from "../lib/realVesselMooring";
 import { ReplayBar, replayLines, replayState } from "./overlays/ReplayBar";
 import { TensionPanel } from "../components/TensionPanel";
+import { FullViewButton, useFullView } from "../components/Panel";
 import { approachState, computeTwinLayout, BOLLARD_SPACING, BOLLARD_Z, QUAY_TOP, type ContextPlacement } from "./layout";
 
 /** 실데이터 선박 접안 등록(운영): 기존 REST API(선박 생성, 계류삭 생성·수정)를 그대로 사용. 새 계류삭은 센서 미연결. */
@@ -45,6 +46,7 @@ export function DigitalTwin({ live, demo = false }: { live: LiveData; demo?: boo
   const { lines, vessels, bollards, loaded, error, reload, liveReadings, summary } = live;
   const [params, setParams] = useSearchParams();
   const portCalls = usePortCalls(demo);
+  const [twinFull, setTwinFull] = useFullView();
   const marine = useMarine(demo);
 
   // 관제일지 재생: ?replay=<from>~<to>. 시연 모드는 기록이 없으므로 재생하지 않음.
@@ -329,7 +331,8 @@ export function DigitalTwin({ live, demo = false }: { live: LiveData; demo?: boo
     <div className="dash">
       <KpiBand vessels={vessels} lines={lines} loading={!loaded} />
       <div className="dash-grid">
-        <section className="card twin-card" aria-label="부산항 디지털 트윈">
+        {twinFull && <div className="full-backdrop" onClick={() => setTwinFull(false)} aria-hidden />}
+        <section className={`card twin-card ${twinFull ? "twin-card--full" : ""}`} aria-label="부산항 디지털 트윈">
           <div className="twin-head">
             <div>
               <h2>부산항 디지털 트윈</h2>
@@ -341,8 +344,10 @@ export function DigitalTwin({ live, demo = false }: { live: LiveData; demo?: boo
                   : "선박을 고르면 해당 계류삭으로 화면이 이동합니다."}
               </p>
             </div>
+            <div className="tw-tools">
+              <FullViewButton full={twinFull} onToggle={() => setTwinFull(!twinFull)} />
             {!demo && (
-              <div className="tw-tools">
+              <>
                 <button className="btn-sm" onClick={runTestAlert} disabled={testing}>
                   <Siren size={16} aria-hidden />
                   {testing ? "발송 중" : "테스트 경보"}
@@ -351,8 +356,9 @@ export function DigitalTwin({ live, demo = false }: { live: LiveData; demo?: boo
                   <Plus size={16} aria-hidden />
                   볼라드 추가
                 </button>
-              </div>
+              </>
             )}
+            </div>
           </div>
           <div className="twin-stage">
             {!loaded ? (
