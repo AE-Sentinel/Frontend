@@ -20,7 +20,7 @@ function RecipientForm({
   const edit = !!existing;
   const [name, setName] = useState(existing?.name ?? "");
   const [phoneNumber, setPhoneNumber] = useState(existing?.phoneNumber ?? "");
-  const [siteId, setSiteId] = useState(existing?.siteId ?? "yard-a");
+  const [siteId, setSiteId] = useState(existing?.siteId ?? ""); // empty = every site (alerts are scoped by site when set)
   const [berthId, setBerthId] = useState(existing?.berthId ?? "");
   const [role, setRole] = useState(existing?.role ?? "");
   const [enabled, setEnabled] = useState(existing?.enabled ?? true);
@@ -90,8 +90,8 @@ function RecipientForm({
       </div>
       <div className="form-row">
         <div className="field-light">
-          <label>Site</label>
-          <input className="input-light" value={siteId} onChange={(e) => setSiteId(e.target.value)} />
+          <label>Site (비우면 전체)</label>
+          <input className="input-light" value={siteId} placeholder="예: busan" onChange={(e) => setSiteId(e.target.value)} />
         </div>
         <div className="field-light">
           <label>Berth (비우면 전체)</label>

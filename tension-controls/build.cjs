@@ -1,6 +1,6 @@
 const path = require('node:path');
 const esbuild = require('esbuild');
-for (const [entry, output] of [['entry.js', 'tension-controls-v1.js'], ['mock-entry.js', 'mock-controls.js']]) {
+for (const [entry, output] of [['entry.js', 'tension-controls-v2.js'], ['mock-entry.js', 'mock-controls.js']]) {
   esbuild.buildSync({
     entryPoints: [path.join(__dirname, entry)], bundle: true, minify: true,
     format: 'iife', platform: 'browser', target: 'es2020',

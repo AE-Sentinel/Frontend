@@ -112,9 +112,10 @@ export function installControls(api) {
     if (details.open) { render(); refresh(); }
   }, 1200);
   function mount() {
-    const panel = document.querySelector('.pn-tension');
-    if (panel && host.previousElementSibling !== panel) panel.insertAdjacentElement('afterend', host);
-    if (!panel && host.isConnected) host.remove();
+    // 2026-11-30: lives in the settings tab (환경 설정), not under the dashboard tension card.
+    const slot = document.getElementById('tension-threshold-slot');
+    if (slot && host.parentElement !== slot) slot.append(host);
+    if (!slot && host.isConnected) host.remove();
   }
   let queued = false;
   new MutationObserver(() => {

@@ -10,7 +10,7 @@ export const TENSION_STALE_MS = 5_000;
 /** 마지막 프레임이 이보다 오래되면 장력 표시를 끔. 시연 종료 뒤 계류삭이 기존 표시로 복귀함. */
 export const TENSION_HIDE_MS = 30 * 60_000;
 
-export const TENSION_METHOD = "장력센서 임계값 경고";
+export const TENSION_METHOD = "복합센서 임계값 경고";
 export const TENSION_UNIT = "ADC count";
 
 const STATE_LABEL = ["센서 대기", "영점 설정 중", "경보 비활성", "감시 중", "장력 경고", "센서 오류", "경광등 테스트"];

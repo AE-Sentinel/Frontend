@@ -140,6 +140,18 @@ export function SettingsManage() {
           </div>
         </>
       )}
+
+      <section style={{ marginTop: 32 }} aria-labelledby="tension-threshold-title">
+        <h2 id="tension-threshold-title" style={{ fontSize: 18 }}>
+          복합센서 역치 실시간 설정
+        </h2>
+        <div className="muted" style={{ fontSize: 14, marginBottom: 8 }}>
+          센서 1, 2의 켜짐 기준과 해제 기준(ADC count)을 USB 게이트웨이를 통해 아두이노에 적용합니다. 아두이노가 새 값을
+          확인하면 적용 완료로 표시됩니다.
+        </div>
+        {/* tension-controls 번들(public/assets/tension-controls-v2.js)이 이 자리에 설정 패널을 붙임 */}
+        <div id="tension-threshold-slot" />
+      </section>
     </div>
   );
 }

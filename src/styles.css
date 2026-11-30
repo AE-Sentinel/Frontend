@@ -503,7 +503,7 @@ button, input, select, textarea { font-family: inherit; }
 
 /* ══ 대시보드: [3D 트윈 카드 | 오른쪽 열] ════════════════════════════════ */
 .dash { padding-bottom: 24px; }
-.dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr); gap: 16px; }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(440px, 2fr); gap: 16px; }
 .twin-card { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .twin-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .twin-head h2 { font-size: 20px; }
@@ -522,7 +522,7 @@ button, input, select, textarea { font-family: inherit; }
 .dash-rail .msgr-thread { flex: 1; min-height: 96px; max-height: none; }
 /* 경보 요약이 길면 요약만 스크롤: 대화 입력창·추천 질문이 카드 밖으로 밀리지 않게 함 */
 .dash-rail .guide-alert { flex: none; max-height: 42%; overflow-y: auto; }
-/* 장력센서 임계값 경고 패널(오른쪽 열 맨 위, 계류삭 상세) */
+/* 복합센서 임계값 경고 패널(오른쪽 열 맨 위, 계류삭 상세) */
 .dash-rail > .pn-tension { flex: none; margin-bottom: 16px; }
 .tn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .tn-row {
