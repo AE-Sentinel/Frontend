@@ -16,7 +16,7 @@ import { AssistantChat } from "../components/AssistantChat";
 import { CountUp } from "../components/CountUp";
 import { Panel } from "../components/Panel";
 import { TensionBanner } from "../components/TensionPanel";
-import { fmtCount, TENSION_RISK, tensionView, useNow } from "../lib/tension";
+import { fmtCount, TENSION_RISK, tensionChannelOf, tensionView, useNow } from "../lib/tension";
 import { RiskStatus } from "../components/RiskStatus";
 import { WORKFLOW_LABEL } from "../features/EventDetail";
 import { effectiveRisk, isLineMonitoringActive, RISK_LABEL, RISK_ORDER } from "./palette";
@@ -100,6 +100,8 @@ export function LineRow({
         : `${Math.floor(readingAgeSeconds / 60)}분 전`;
   const sensorLabel = tension && line.tension
     ? `장력센서 ${line.tension.channel} · ${line.tension.link === "OK" ? `${fmtCount(line.tension.change)} count` : "값 없음"}`
+    : tensionChannelOf(line)
+    ? `장력센서 ${tensionChannelOf(line)} · ${line.deviceOnline ? "온라인" : "오프라인"}`
     : line.sensorMode === "DEVICE" && !line.deviceOnline
     ? "0.0 Hz · 오프라인"
     : reading

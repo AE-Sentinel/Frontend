@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { currentPiezoBands, piezoAeEstimate, piezoBand, piezoGuideBands, piezoLoadRatio } from "../lib/piezo";
 import { PiezoSensorPicker } from "../components/PiezoSensorPicker";
 import { TensionPanel } from "../components/TensionPanel";
-import { tensionView } from "../lib/tension";
+import { tensionChannelOf, tensionView } from "../lib/tension";
 import {
   fromEvent,
   syntheticReading,
@@ -43,7 +43,8 @@ export function LineDetail({
   const monitoringActive = isLineMonitoringActive(line);
   const risk = effectiveRisk(line);
   const score = monitoringActive ? line.riskScore : 0;
-  const physicalDeviceOffline = line.sensorMode === "DEVICE" && !line.deviceOnline;
+  const tensionCh = tensionChannelOf(line); // load-cell channel bound to the IoT Thing
+  const physicalDeviceOffline = line.sensorMode === "DEVICE" && !tensionCh && !line.deviceOnline;
   // Gateway-mapped load cell (no IoT binding): hide the "센서 미연동" binding card while it reports.
   const tensionLive = tensionView(line.tension, Date.now()) != null;
 
@@ -185,7 +186,23 @@ export function LineDetail({
         <div className="slideover-body">
           {bindingError && <div className="alert-msg">{bindingError}</div>}
           <TensionPanel lines={[line]} />
-          {!tensionLive && (
+          {tensionCh && (
+            <div className="sensor-card sensor-card--DEVICE" data-guide="line-sensor-binding">
+              <div className="sensor-card-head">
+                <RadioTower size={15} />
+                <b>복합센서(로드셀) 센서 {tensionCh}</b>
+                <span className="sensor-card-meta">
+                  IoT Core {line.sensorId?.split("#")[0]} · {line.deviceOnline ? "온라인" : "오프라인"}
+                  {line.lastSeenAt ? ` · 최근 수신 ${new Date(line.lastSeenAt).toLocaleString("ko-KR")}` : ""}
+                </span>
+              </div>
+              <p className="sensor-card-desc">
+                아두이노 로드셀 2채널 중 센서 {tensionCh}의 값이 USB 게이트웨이를 거쳐 AWS IoT Core로 수신됩니다. 연결 변경과
+                해제는 볼라드 상세나 계류삭 수정에서 합니다.
+              </p>
+            </div>
+          )}
+          {!tensionCh && !tensionLive && (
           <div className={`sensor-card sensor-card--${line.sensorMode}`} data-guide="line-sensor-binding">
             <div className="sensor-card-head">
               <RadioTower size={15} />
@@ -388,7 +405,7 @@ export function LineDetail({
             </div>
           )}
 
-          {line.vesselId && line.sensorMode === "DEVICE" && !line.deviceOnline && (
+          {line.vesselId && line.sensorMode === "DEVICE" && !tensionCh && !line.deviceOnline && (
             <div className="alert-msg" style={{ background: "var(--surface-strong)", color: "var(--body)", borderColor: "var(--hairline)" }}>
               실센서 연결 또는 다음 측정값을 기다리고 있습니다. 현재값은 기본값 0 Hz이며 목업 수치는 표시하지 않습니다.
             </div>

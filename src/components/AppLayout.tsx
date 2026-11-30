@@ -76,7 +76,14 @@ export function applyTension(lines: LineStatus[], msg: TensionWsMessage): LineSt
   const current = lines[idx].tension;
   if (current && timeOf(msg.data.tension.observedAt) <= timeOf(current.observedAt)) return lines;
   const next = lines.slice();
-  next[idx] = { ...lines[idx], tension: { ...msg.data.tension, seenAt: Date.now() } };
+  const line = lines[idx];
+  next[idx] = {
+    ...line,
+    tension: { ...msg.data.tension, seenAt: Date.now() },
+    // A frame proves the IoT-bound load cell is online (backend refreshes the same fields).
+    deviceOnline: line.sensorMode === "DEVICE" ? true : line.deviceOnline,
+    lastSeenAt: msg.data.tension.receivedAt,
+  };
   return next;
 }
 

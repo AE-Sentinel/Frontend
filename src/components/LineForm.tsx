@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal } from "./Modal";
 import { PiezoSensorPicker } from "./PiezoSensorPicker";
 import { api, type LineInput } from "../lib/api";
-import { bindTensionLine, boundChannel, useTensionBinding } from "../lib/tension";
+import { bindTensionLine, boundChannel, tensionChannelOf, useTensionBinding } from "../lib/tension";
 import type { Bollard, LineStatus, RiskLevel, SensorMode, Vessel } from "../lib/types";
 
 const MAX_LINES_PER_BOLLARD = 2;
@@ -187,7 +187,7 @@ export function LineForm({
       </div>
       <div className="field-light" data-guide="line-sensor-binding">
         <label>계류삭 연결 고리 피에조 센서</label>
-        {existing?.sensorMode === "DEVICE" ? (
+        {existing?.sensorMode === "DEVICE" && !tensionChannelOf(existing) ? (
           <div className="sensor-card sensor-card--DEVICE">
             <div className="sensor-card-head">
               <b>이 계류삭 전용 센서 연동됨</b>

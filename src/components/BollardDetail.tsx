@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Cable, Pencil, Plus, Trash2, Unplug } from "lucide-react";
 import { api } from "../lib/api";
-import { bindTensionLine, boundChannel, useTensionBinding } from "../lib/tension";
+import { bindTensionLine, boundChannel, tensionChannelOf, useTensionBinding } from "../lib/tension";
 import { effectiveRisk, isLineMonitoringActive } from "../twin/palette";
 import type { Bollard, LineStatus, RiskLevel, Vessel } from "../lib/types";
 
@@ -196,6 +196,7 @@ export function BollardDetail({
                     <span className="muted" style={{ flex: 1 }}>
                       {boundChannel(binding, line.lineId)
                         ? `장력센서 ${boundChannel(binding, line.lineId)}`
+                        : tensionChannelOf(line) ? `장력센서 ${tensionChannelOf(line)}`
                         : line.sensorMode === "DEVICE" ? line.sensorId : line.sensorMode === "VIRTUAL" ? "시연 센서" : "센서 미연동"}
                       {moored ? ` · ${vesselName(line.vesselId)}` : " · 미계선"}
                     </span>

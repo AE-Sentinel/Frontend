@@ -53,6 +53,13 @@ export const TENSION_ZONE_M = 30;
 export const isTensionAlarm = (line: Pick<LineStatus, "tension">, nowMs: number) =>
   tensionView(line.tension, nowMs)?.tone === "DANGER";
 
+/** IoT 장치에 정식 연결된 장력센서 계류삭이면 채널 번호(sensorId "<thing>#<n>"), 아니면 null. */
+export function tensionChannelOf(line: Pick<LineStatus, "sensorMode" | "sensorId">): 1 | 2 | null {
+  if (line.sensorMode !== "DEVICE" || !line.sensorId?.includes("#")) return null;
+  const n = Number(line.sensorId.split("#").pop());
+  return n === 1 || n === 2 ? n : null;
+}
+
 export const fmtCount = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("ko-KR"));
 
 const STALE_VIEW: TensionView = { tone: "OFF", label: "통신 끊김", stale: true };
