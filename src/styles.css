@@ -508,17 +508,20 @@ button, input, select, textarea { font-family: inherit; }
 .twin-head h2 { font-size: 20px; }
 .twin-head p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
 .tw-tools { display: flex; gap: 8px; }
+/* 트윈은 열 높이만큼 채움: 오른쪽 열 최소 높이(860px)에 맞춰 늘어나 빈 공간이 생기지 않음 */
 .twin-stage {
-  position: relative; height: clamp(480px, calc(100vh - 330px), 860px);
+  position: relative; flex: 1 1 auto; min-height: clamp(480px, calc(100vh - 330px), 860px);
   border-radius: var(--r-md); overflow: hidden; background: var(--tw-bg);
 }
 .twin-stage canvas { display: block; }
 .twin-wait { position: absolute; inset: 0; }
-.dash-rail { display: flex; flex-direction: column; min-width: 0; contain: size; }
-.dash-rail > .pn-guide { flex: 1; min-height: 0; overflow-y: auto; }
+/* 센서값 카드(약 340px) + AI 대응 가이드(대화 목록 약 240px 이상)가 들어가는 최소 높이 */
+.dash-rail { display: flex; flex-direction: column; min-width: 0; contain: size; min-height: 860px; }
+/* 카드 자체는 스크롤하지 않음: 입력창은 항상 카드 하단, 넘치는 대화만 목록 안에서 스크롤 */
+.dash-rail > .pn-guide { flex: 1; min-height: 0; overflow: hidden; }
 .dash-rail .pn-guide > .pn-body { flex: 1; min-height: 0; }
 .dash-rail .msgr { flex: 1; min-height: 0; }
-.dash-rail .msgr-thread { flex: 1; min-height: 96px; max-height: none; }
+.dash-rail .msgr-thread { flex: 1; min-height: 0; max-height: none; }
 /* 복합센서 임계값 경고 패널(오른쪽 열 맨 위, 계류삭 상세) */
 .dash-rail > .pn-tension { flex: none; margin-bottom: 16px; }
 .tn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -573,15 +576,15 @@ button.tn-row { cursor: pointer; }
 
 @media (max-width: 1279px) {
   .dash-grid { grid-template-columns: 1fr; }
-  .dash-rail { contain: none; }
-  .dash-rail .msgr-thread { max-height: 440px; }
+  .dash-rail { contain: none; min-height: 0; }
+  .dash-rail .msgr-thread { min-height: 240px; max-height: 440px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 743px) {
   .kpis { gap: 8px; margin-top: 16px; }
   .kpi { padding: 12px 14px; }
   .kval { font-size: 28px; }
-  .twin-stage { height: 420px; }
+  .twin-stage { min-height: 420px; }
 }
 
 /* ══ 3D 장면 위 HUD ══════════════════════════════════════════════════════
