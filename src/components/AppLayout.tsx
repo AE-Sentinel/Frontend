@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
-import { TopNav } from "./TopNav";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { MessageSquare, Settings, Ship } from "lucide-react";
+import {
+  BerthToggle,
+  GuideButton,
+  MainTabs,
+  RealtimeStatus,
+  Shell,
+  SideNav,
+  ThemeButton,
+  UserButton,
+} from "./Shell";
 import { AdminGuide, adminGuideStorageKey } from "./AdminGuide";
 import { RiskGuidanceAlert } from "./RiskGuidanceAlert";
 import { useAuth } from "../auth/AuthProvider";
@@ -10,9 +20,13 @@ import { setPiezoBands } from "../lib/piezo";
 import type {
   Bollard,
   DashboardSummary,
+  EventRecord,
+  GuidanceSnapshot,
   LineStatus,
   LiveData,
   LiveSensorReading,
+  RealtimeMessage,
+  TensionWsMessage,
   Vessel,
   WsMessage,
 } from "../lib/types";
@@ -37,6 +51,34 @@ function readingFromEvent(
   };
 }
 
+/** 가장 최근 주의·위험 이벤트의 대응 가이드(이벤트 목록은 최신순). */
+function guidanceFromEvents(events: EventRecord[]): GuidanceSnapshot | null {
+  const e = events.find((x) => x.riskLevel !== "NORMAL" && (x.responseGuidance || x.alertMessage));
+  return e
+    ? {
+        eventId: e.eventId,
+        lineId: e.lineId,
+        riskLevel: e.riskLevel,
+        riskScore: e.riskScore,
+        at: e.occurredAt,
+        guidance: e.responseGuidance?.guidance ?? null,
+        message: e.alertMessage ?? null,
+      }
+    : null;
+}
+
+function guidanceFromWs(msg: WsMessage): GuidanceSnapshot {
+  return {
+    eventId: msg.data.lastEventId ?? null,
+    lineId: msg.data.lineId,
+    riskLevel: msg.data.riskLevel,
+    riskScore: msg.data.riskScore,
+    at: msg.data.occurredAt ?? msg.sentAt,
+    guidance: msg.data.responseGuidance?.guidance ?? null,
+    message: msg.data.alertMessage ?? null,
+  };
+}
+
 function timeOf(value?: string | null): number {
   const parsed = value ? Date.parse(value) : Number.NaN;
   return Number.isFinite(parsed) ? parsed : 0;
@@ -47,8 +89,25 @@ function mergeLineSnapshots(current: LineStatus[], snapshot: LineStatus[]): Line
   const currentById = new Map(current.map((line) => [line.lineId, line]));
   return snapshot.map((line) => {
     const live = currentById.get(line.lineId);
-    return live && timeOf(live.updatedAt) > timeOf(line.updatedAt) ? live : line;
+    const merged = live && timeOf(live.updatedAt) > timeOf(line.updatedAt) ? live : line;
+    // Tension frames stream without touching updatedAt: keep the newer frame.
+    const tension =
+      live?.tension && timeOf(live.tension.observedAt) >= timeOf(merged.tension?.observedAt)
+        ? live.tension
+        : merged.tension;
+    return tension === merged.tension ? merged : { ...merged, tension };
   });
+}
+
+/** Load-cell frame: only a strictly newer gateway time replaces the shown one. */
+export function applyTension(lines: LineStatus[], msg: TensionWsMessage): LineStatus[] {
+  const idx = lines.findIndex((l) => l.lineId === msg.data.lineId);
+  if (idx === -1) return lines;
+  const current = lines[idx].tension;
+  if (current && timeOf(msg.data.tension.observedAt) <= timeOf(current.observedAt)) return lines;
+  const next = lines.slice();
+  next[idx] = { ...lines[idx], tension: { ...msg.data.tension, seenAt: Date.now() } };
+  return next;
 }
 
 export function applyWs(lines: LineStatus[], msg: WsMessage): LineStatus[] {
@@ -143,6 +202,7 @@ export function AppLayout() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [liveReadings, setLiveReadings] = useState<Record<string, LiveSensorReading>>({});
   const [riskAlert, setRiskAlert] = useState<WsMessage | null>(null);
+  const [guidance, setGuidance] = useState<GuidanceSnapshot | null>(null);
   const loadedRef = useRef(false);
   const reloadInFlightRef = useRef(false);
 
@@ -164,6 +224,9 @@ export function AppLayout() {
       setVessels(v);
       setBollards(b);
       setSummary(s);
+      // WebSocket으로 받은 더 최근 경보는 유지
+      const fromEvents = guidanceFromEvents(events);
+      setGuidance((cur) => (cur && fromEvents && timeOf(cur.at) > timeOf(fromEvents.at) ? cur : fromEvents ?? cur));
       const eventsById = new Map(events.map((event) => [event.eventId, event]));
       setLiveReadings((prev) => {
         const next: Record<string, LiveSensorReading> = {};
@@ -223,13 +286,18 @@ export function AppLayout() {
     return () => window.clearTimeout(timer);
   }, [email, loaded]);
 
-  const onMsg = useCallback((msg: WsMessage) => {
+  const onMsg = useCallback((msg: RealtimeMessage) => {
+    if (msg.type === "tension.reading.received") {
+      setLines((prev) => applyTension(prev, msg));
+      return;
+    }
     setLines((prev) => applyWs(prev, msg));
     if (
       (msg.type === "risk.caution.detected" || msg.type === "risk.danger.detected")
       && (msg.data.responseGuidance || msg.data.alertMessage)
     ) {
       setRiskAlert(msg);
+      setGuidance(guidanceFromWs(msg));
     }
     if (msg.data.deviceOnline === false) {
       setLiveReadings((prev) => {
@@ -278,22 +346,63 @@ export function AppLayout() {
     realtimeState: realtime.state,
     lastRealtimeAt: realtime.lastMessageAt,
     liveReadings,
+    guidance,
   };
+
+  const selectVessel = (vesselId: string) => navigate(`/?vessel=${encodeURIComponent(vesselId)}`);
+  const manageLink = (to: string, icon: ReactNode, label: string) => (
+    <NavLink to={to} className={({ isActive }) => (isActive ? "side-link on" : "side-link")}>
+      {icon}
+      {label}
+    </NavLink>
+  );
 
   return (
     <>
-      <TopNav
-        realtimeState={realtime.state}
-        lastRealtimeAt={realtime.lastMessageAt}
-        email={email}
-        onOpenGuide={() => setGuideOpen(true)}
-        onSignOut={async () => {
-          setGuideOpen(false);
-          await signOut();
-          navigate("/login");
-        }}
-      />
-      <Outlet context={live} />
+      <Shell
+        toggle={<BerthToggle vessels={vessels} lines={lines} onSelect={selectVessel} />}
+        tabs={<MainTabs />}
+        tools={
+          <>
+            <RealtimeStatus state={realtime.state} lastAt={realtime.lastMessageAt} />
+            <GuideButton onClick={() => setGuideOpen(true)} />
+            <ThemeButton />
+            <UserButton
+              email={email}
+              onSignOut={async () => {
+                setGuideOpen(false);
+                await signOut();
+                navigate("/login");
+              }}
+            />
+          </>
+        }
+        side={
+          <SideNav
+            home="/"
+            vessels={vessels}
+            lines={lines}
+            bollards={bollards}
+            liveReadings={liveReadings}
+            loading={!loaded}
+            onSelect={selectVessel}
+            onSelectLine={(vesselId, lineId) =>
+              navigate(`/?vessel=${encodeURIComponent(vesselId)}&line=${encodeURIComponent(lineId)}`)
+            }
+            onOpenVessel={(vesselId) => navigate(`/?vessel=${encodeURIComponent(vesselId)}&detail=1`)}
+            foot={
+              <>
+                <h2>관리</h2>
+                {manageLink("/vessels", <Ship size={20} aria-hidden />, "선박 · 계류삭")}
+                {manageLink("/recipients", <MessageSquare size={20} aria-hidden />, "SMS 수신자")}
+                {manageLink("/settings", <Settings size={20} aria-hidden />, "환경 설정")}
+              </>
+            }
+          />
+        }
+      >
+        <Outlet context={live} />
+      </Shell>
       {guideOpen && <AdminGuide userId={email} onClose={() => setGuideOpen(false)} />}
       {riskAlert && (
         <RiskGuidanceAlert

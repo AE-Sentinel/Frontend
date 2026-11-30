@@ -199,12 +199,14 @@ export function Login() {
     <div className="login-wrap">
       <div className="login-card">
         <div className="login-brand">
-          <h1>AE-Sentinel</h1>
+          <h1>
+            <img className="login-logo" src={`${import.meta.env.BASE_URL}aes-logo.svg`} alt="AE-Sentinel" />
+          </h1>
           <p>계류삭 파단 예측 · 스냅백 위험구역 관제</p>
         </div>
 
         {error && <div className="err">{error}</div>}
-        {notice && !error && <p style={{ color: "#cdccc6", fontSize: 13 }}>{notice}</p>}
+        {notice && !error && <p className="login-note">{notice}</p>}
 
         {mode === "signup" && (
           <form className="login-card" onSubmit={onSignUp} style={{ gap: "var(--sp-3)" }}>
@@ -232,7 +234,7 @@ export function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
-              <small id="su-password-hint" style={{ color: "#cdccc6" }}>{PASSWORD_HINT}</small>
+              <small id="su-password-hint">{PASSWORD_HINT}</small>
             </div>
             <button className="btn btn-accent btn-block" type="submit" disabled={busy}>
               {busy ? "가입 중…" : "회원가입"}
@@ -315,7 +317,7 @@ export function Login() {
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
               />
-              <small id="fp-newpw-hint" style={{ color: "#cdccc6" }}>{PASSWORD_HINT}</small>
+              <small id="fp-newpw-hint">{PASSWORD_HINT}</small>
             </div>
             <button className="btn btn-accent btn-block" type="submit" disabled={busy}>
               {busy ? "변경 중…" : "비밀번호 변경"}
@@ -380,7 +382,7 @@ export function Login() {
 
         {mode === "newPassword" && (
           <form className="login-card" onSubmit={onNewPassword} style={{ gap: "var(--sp-3)" }}>
-            <p style={{ color: "#cdccc6", fontSize: 13 }}>
+            <p className="login-note">
               최초 로그인입니다. 새 비밀번호를 설정하세요.
             </p>
             <div className="field">

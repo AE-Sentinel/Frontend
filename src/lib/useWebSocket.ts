@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { assistantBus, routeAssistantFrame } from "./assistantBus";
 import { config } from "./config";
-import type { RealtimeConnectionState, RiskLevel, WsMessage, WsType } from "./types";
+import type { RealtimeConnectionState, RealtimeMessage, RiskLevel, TensionWsMessage, WsMessage, WsType } from "./types";
 
 const WS_TYPES = new Set<WsType>([
   "line.status.updated",
@@ -13,10 +14,46 @@ const WS_TYPES = new Set<WsType>([
 ]);
 const RISK_LEVELS = new Set<RiskLevel>(["NORMAL", "CAUTION", "DANGER"]);
 
+const isInt = (v: unknown, lo: number, hi = Number.MAX_SAFE_INTEGER) =>
+  typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
+
+function parseTension(envelope: Record<string, unknown>): TensionWsMessage | null {
+  const d = envelope.data as Record<string, unknown> | undefined;
+  const t = d?.tension as Record<string, unknown> | undefined;
+  if (
+    typeof envelope.sentAt !== "string"
+    || typeof d?.lineId !== "string"
+    || !t
+    || typeof t !== "object"
+    || (t.channel !== 1 && t.channel !== 2)
+    || (t.link !== "OK" && t.link !== "LOST")
+    || typeof t.observedAt !== "string"
+    || !Number.isFinite(Date.parse(t.observedAt))
+    || typeof t.receivedAt !== "string"
+  ) {
+    return null;
+  }
+  if (
+    t.link === "OK"
+    && !(
+      isInt(t.state, 0, 6)
+      && (t.change === null || isInt(t.change, 0))
+      && isInt(t.onCount, 0)
+      && isInt(t.offCount, 0)
+      && typeof t.relay === "boolean"
+      && typeof t.armed === "boolean"
+    )
+  ) {
+    return null;
+  }
+  return envelope as unknown as TensionWsMessage;
+}
+
 /** Reject malformed frames before they can overwrite live React state. */
-export function parseWsMessage(value: unknown): WsMessage | null {
+export function parseWsMessage(value: unknown): RealtimeMessage | null {
   if (!value || typeof value !== "object") return null;
   const envelope = value as Record<string, unknown>;
+  if (envelope.type === "tension.reading.received") return parseTension(envelope);
   const data = envelope.data;
   if (
     typeof envelope.type !== "string" ||
@@ -85,7 +122,7 @@ interface RealtimeSocket {
  * the browser was asleep or offline.
  */
 export function useWebSocket(
-  onMessage: (msg: WsMessage) => void,
+  onMessage: (msg: RealtimeMessage) => void,
   onConnected?: () => void,
 ): RealtimeSocket {
   const [state, setState] = useState<RealtimeConnectionState>(
@@ -139,16 +176,20 @@ export function useWebSocket(
         if (stopped || ws !== socket) return;
         attempt = 0;
         setState("connected");
+        socket.send(JSON.stringify({ action: "whoami" })); // connection id for streamed AI answers
         connectedRef.current?.();
       };
       socket.onclose = () => {
         if (ws === socket) ws = null;
+        assistantBus.setConnectionId(null);
         if (!stopped) scheduleReconnect();
       };
       socket.onerror = () => socket.close();
       socket.onmessage = (evt) => {
         try {
-          const parsed = parseWsMessage(JSON.parse(evt.data));
+          const raw = JSON.parse(evt.data);
+          if (routeAssistantFrame(raw)) return;
+          const parsed = parseWsMessage(raw);
           if (!parsed) return;
           setLastMessageAt(new Date().toISOString());
           messageRef.current(parsed);

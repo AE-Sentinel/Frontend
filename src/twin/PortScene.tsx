@@ -1,9 +1,11 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Html, Line, OrbitControls, Stars } from "@react-three/drei";
+import { Environment, Html, Line, OrbitControls, Stars } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { LineStatus, RiskLevel } from "../lib/types";
+import { lineName } from "../lib/realVesselMooring";
+import { fmtCount, TENSION_RISK, tensionView, useNow } from "../lib/tension";
+import type { LineStatus, RiskLevel, Vessel } from "../lib/types";
 import {
   ACCENT,
   effectiveRisk,
@@ -18,17 +20,17 @@ import {
   daylightFactor,
   envTheme,
   hourOf,
-  mix,
   mixHex,
   mixRaw,
-  SEA_RAW,
   SKY_RAW,
 } from "./daylight";
 import {
   approachState,
   BOLLARD_Z,
+  craneXs,
   QUAY_DEPTH,
   QUAY_TOP,
+  snapbackRadius,
   type ApproachPlan,
   type BollardSpot,
   type MooringPlacement,
@@ -36,24 +38,25 @@ import {
   type ShipPlacement,
   type TwinLayout,
 } from "./layout";
+import { Workers } from "./Workers";
+import { SceneFx } from "./SceneFx";
+import { QuayFixtures } from "./models/QuayFixtures";
+import { QuaySurface } from "./models/QuaySurface";
+import { CRANE_LIGHTS, StsCrane } from "./models/StsCrane";
+import { BRIDGE, bridgeGeometry, LAND_HILLS, terrainGeometry, YEONGDO } from "./models/Backdrop";
+import { BOLLARD_EYE, chainGeometry, isSensorLine, SensorStation, useRopeInflate } from "./models/MooringRig";
+import { ShipGlb } from "./models/ShipGlb";
+import { City } from "./models/City";
+import { SkylinePanorama } from "./models/SkylinePanorama";
+import { ContainerStacks } from "./models/ContainerStacks";
+import { SeaSurface } from "./models/SeaSurface";
 
 /* ────────────────────────── shared helpers ─────────────────────────────── */
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /** Daylight factor shared by every environment component (0 = 밤, 1 = 낮). */
-const DayCtx = createContext(0);
-
-/** Deterministic PRNG — layout decoration must not shuffle between renders. */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export const DayCtx = createContext(0);
 
 let glowTex: THREE.Texture | null = null;
 function getGlowTexture(): THREE.Texture {
@@ -71,7 +74,7 @@ function getGlowTexture(): THREE.Texture {
   return glowTex;
 }
 
-function Glow({
+export function Glow({
   position,
   color,
   scale = 12,
@@ -111,10 +114,19 @@ const SKY_FRAG = /* glsl */ `
 uniform vec3 uHorizon;
 uniform vec3 uZenith;
 uniform float uGlow;
+uniform sampler2D uSky;
+uniform float uPhoto;
 varying vec3 vDir;
 void main() {
-  float h = vDir.y;
+  vec3 d = normalize(vDir);
+  float h = d.y;
   vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.45, h));
+  if (uPhoto > 0.0) {
+    // CC0 sky photo (equirect, three's equirectUv), yawed so its sun sits on the scene sun
+    vec2 uv = vec2((atan(d.z, d.x) - 0.257) * 0.15915494 + 0.5, asin(clamp(h, -1.0, 1.0)) * 0.31830989 + 0.5);
+    vec3 photo = texture2D(uSky, uv).rgb;
+    col = mix(col, mix(uHorizon, photo, smoothstep(0.0, 0.12, h)), uPhoto);
+  }
   // faint warm city glow low over the land side (-z) — night only
   float glow = smoothstep(0.14, 0.0, h) * smoothstep(0.0, -0.5, vDir.z);
   col += vec3(0.10, 0.06, 0.025) * glow * uGlow;
@@ -128,14 +140,31 @@ function SkyDome() {
       uHorizon: { value: mixRaw(SKY_RAW.horizon.n, SKY_RAW.horizon.d, 0) },
       uZenith: { value: mixRaw(SKY_RAW.zenith.n, SKY_RAW.zenith.d, 0) },
       uGlow: { value: 1 },
+      uSky: { value: null as THREE.Texture | null },
+      uPhoto: { value: 0 },
     }),
     [],
   );
+  const [sky, setSky] = useState<THREE.Texture | null>(null);
+  useEffect(() => {
+    let tex: THREE.Texture | null = null;
+    new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}twin/env/sky_4k.jpg`, (t) => {
+      // sky is magnified on screen; no mipmaps also avoids the atan() wrap seam
+      t.generateMipmaps = false;
+      t.minFilter = THREE.LinearFilter;
+      t.wrapS = THREE.RepeatWrapping;
+      tex = t;
+      setSky(t);
+    });
+    return () => tex?.dispose();
+  }, []);
   useEffect(() => {
     uniforms.uHorizon.value.copy(mixRaw(SKY_RAW.horizon.n, SKY_RAW.horizon.d, day));
     uniforms.uZenith.value.copy(mixRaw(SKY_RAW.zenith.n, SKY_RAW.zenith.d, day));
     uniforms.uGlow.value = 1 - day;
-  }, [day, uniforms]);
+    uniforms.uSky.value = sky;
+    uniforms.uPhoto.value = sky ? day : 0;
+  }, [day, sky, uniforms]);
   return (
     <mesh>
       <sphereGeometry args={[4200, 24, 16]} />
@@ -146,78 +175,6 @@ function SkyDome() {
         fragmentShader={SKY_FRAG}
         depthWrite={false}
       />
-    </mesh>
-  );
-}
-
-const SEA_VERT = /* glsl */ `
-uniform float uTime;
-varying vec2 vUv;
-varying float vWave;
-varying float vDist;
-void main() {
-  vUv = uv;
-  vec3 p = position;
-  float w = 0.0;
-  w += sin(p.x * 0.020 + uTime * 0.9);
-  w += sin(p.y * 0.028 - uTime * 0.7) * 0.8;
-  w += sin((p.x + p.y) * 0.011 + uTime * 0.5) * 1.2;
-  w += sin((p.x * 0.5 - p.y) * 0.03 + uTime * 1.3) * 0.4;
-  vWave = w * 0.5;
-  p.z += vWave * 0.9;
-  vDist = length(p.xy);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-}`;
-
-const SEA_FRAG = /* glsl */ `
-uniform float uTime;
-uniform vec3 uDeep;
-uniform vec3 uCrest;
-uniform vec3 uFade;
-uniform float uGlint;
-varying vec2 vUv;
-varying float vWave;
-varying float vDist;
-void main() {
-  vec3 col = mix(uDeep, uCrest, smoothstep(-1.6, 1.8, vWave));
-  // faint survey grid — the "digital twin" read
-  vec2 g = abs(fract(vUv * 90.0) - 0.5);
-  float grid = smoothstep(0.482, 0.5, max(g.x, g.y));
-  col += vec3(0.05, 0.14, 0.18) * grid * 0.22;
-  // sparse light sparkle on crests (달빛/햇빛 글리터)
-  float sp = step(0.9975, fract(sin(dot(floor(vUv * 1400.0), vec2(12.9898, 78.233))) * 43758.5453));
-  col += sp * uGlint * smoothstep(0.3, 1.4, vWave) * (0.6 + 0.4 * sin(uTime * 2.0 + vUv.x * 40.0));
-  // fade to the scene fog colour at the horizon
-  col = mix(col, uFade, smoothstep(1100.0, 3000.0, vDist));
-  gl_FragColor = vec4(col, 1.0);
-}`;
-
-function Sea() {
-  const day = useContext(DayCtx);
-  const mat = useRef<THREE.ShaderMaterial>(null);
-  const uniforms = useMemo(
-    () => ({
-      uTime: { value: 0 },
-      uDeep: { value: mixRaw(SEA_RAW.deep.n, SEA_RAW.deep.d, 0) },
-      uCrest: { value: mixRaw(SEA_RAW.crest.n, SEA_RAW.crest.d, 0) },
-      uFade: { value: mixRaw(SEA_RAW.fade.n, SEA_RAW.fade.d, 0) },
-      uGlint: { value: 0.16 },
-    }),
-    [],
-  );
-  useEffect(() => {
-    uniforms.uDeep.value.copy(mixRaw(SEA_RAW.deep.n, SEA_RAW.deep.d, day));
-    uniforms.uCrest.value.copy(mixRaw(SEA_RAW.crest.n, SEA_RAW.crest.d, day));
-    uniforms.uFade.value.copy(mixRaw(SEA_RAW.fade.n, SEA_RAW.fade.d, day));
-    uniforms.uGlint.value = mix(0.16, 0.38, day);
-  }, [day, uniforms]);
-  useFrame((state) => {
-    if (mat.current) mat.current.uniforms.uTime.value = state.clock.elapsedTime;
-  });
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 1600]}>
-      <planeGeometry args={[8000, 5600, 150, 110]} />
-      <shaderMaterial ref={mat} uniforms={uniforms} vertexShader={SEA_VERT} fragmentShader={SEA_FRAG} />
     </mesh>
   );
 }
@@ -245,56 +202,19 @@ function Sun() {
   );
 }
 
-/** Yard landmass, city-block silhouettes and mountain ridges behind the port. */
+/** Yard landmass, city blocks, far skyline photo and forested hills behind the port. */
 function Land() {
   const day = useContext(DayCtx);
-  const cityRef = useRef<THREE.InstancedMesh>(null);
-  const city = useMemo(() => {
-    const r = rng(20260708);
-    return range(46).map(() => ({
-      x: (r() - 0.5) * 3400,
-      z: -430 - r() * 380,
-      w: 36 + r() * 70,
-      d: 30 + r() * 50,
-      h: 45 + r() * 150,
-      tint: 0.7 + r() * 0.5,
-    }));
-  }, []);
 
-  useLayoutEffect(() => {
-    const mesh = cityRef.current;
-    if (!mesh) return;
-    const m = new THREE.Matrix4();
-    const base = mixHex("#1b2836", "#93a3b2", day);
-    const col = new THREE.Color();
-    city.forEach((b, i) => {
-      m.compose(
-        new THREE.Vector3(b.x, 2.5 + b.h / 2, b.z),
-        new THREE.Quaternion(),
-        new THREE.Vector3(b.w, b.h, b.d),
-      );
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, col.copy(base).multiplyScalar(b.tint));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [city, day]);
-
-  const beacons = useMemo(
-    () => city.filter((_, i) => i % 6 === 0).map((b) => [b.x, 2.5 + b.h + 4, b.z] as [number, number, number]),
-    [city],
-  );
-
-  const mountains = useMemo(
-    () => [
-      { x: -1700, z: -1250, r: 720, h: 300 },
-      { x: -700, z: -1400, r: 640, h: 380 },
-      { x: 260, z: -1300, r: 560, h: 260 },
-      { x: 1150, z: -1380, r: 700, h: 340 },
-      { x: 2100, z: -1200, r: 620, h: 240 },
-    ],
+  const hills = useMemo(
+    () => ({
+      land: terrainGeometry({ x0: -3600, x1: 3600, z0: -2700, z1: -980 }, LAND_HILLS, 4),
+      yeongdo: terrainGeometry({ x0: 1100, x1: 3700, z0: 2600, z1: 4300 }, YEONGDO, -6),
+    }),
     [],
   );
+  useEffect(() => () => Object.values(hills).forEach((g) => g.dispose()), [hills]);
+  const hillTint = mixHex("#1d2733", "#ffffff", day);
 
   return (
     <group>
@@ -303,120 +223,61 @@ function Land() {
         <boxGeometry args={[8000, 5, 1900]} />
         <meshStandardMaterial color={mixHex("#121924", "#6d7883", day)} roughness={1} />
       </mesh>
-      <instancedMesh ref={cityRef} args={[undefined, undefined, city.length]}>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.95} />
-      </instancedMesh>
-      {day < 0.8 &&
-        beacons.map((p, i) => (
-          <Glow key={i} position={p} color="#ffb36b" scale={16} opacity={0.55 * (1 - day)} />
-        ))}
-      {mountains.map((m, i) => (
-        <mesh key={i} position={[m.x, 0, m.z]}>
-          <coneGeometry args={[m.r, m.h, 7]} />
-          <meshStandardMaterial color={mixHex("#131d2a", "#51636f", day)} roughness={1} flatShading />
+      <City day={day} />
+      <SkylinePanorama day={day} />
+      {/* forested hills behind the terminals, Yeongdo across the fairway */}
+      {[hills.land, hills.yeongdo].map((g, i) => (
+        <mesh key={i} geometry={g}>
+          <meshStandardMaterial vertexColors color={hillTint} roughness={1} />
         </mesh>
       ))}
     </group>
   );
 }
 
-/** Busan Harbor Bridge silhouette crossing the fairway east of the berth. */
+/** Busan Harbor Bridge (cable-stayed, inverted-Y pylons) crossing the fairway east of the berth. */
 function HarborBridge() {
   const day = useContext(DayCtx);
   const night = 1 - day;
-  const cableCurves = useMemo(() => {
-    const mk = (pts: [number, number][]) =>
-      new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(pts[0][0], pts[0][1], 0),
-        new THREE.Vector3(pts[1][0], pts[1][1], 0),
-        new THREE.Vector3(pts[2][0], pts[2][1], 0),
-      );
-    return [
-      mk([[-2300, 48], [-1250, 62], [-300, 170]]),
-      mk([[-300, 170], [0, -14], [300, 170]]),
-      mk([[300, 170], [1250, 62], [2300, 48]]),
-    ];
-  }, []);
-  const cableGeoms = useMemo(
-    () => cableCurves.map((c) => new THREE.TubeGeometry(c, 40, 1.6, 6, false)),
-    [cableCurves],
-  );
-  const hangers = useMemo(() => {
-    const center = cableCurves[1];
-    return range(9).map((i) => {
-      const t = (i + 1) / 10;
-      const p = center.getPoint(t);
-      return { x: p.x, top: p.y };
-    });
-  }, [cableCurves]);
-
-  const cableMat = (
-    <meshStandardMaterial
-      color={mixHex("#3a2b1c", "#8a8f96", day)}
-      emissive="#e8964f"
-      emissiveIntensity={mix(0.8, 0.06, day)}
-      fog
-    />
-  );
+  const g = useMemo(bridgeGeometry, []);
+  useEffect(() => () => Object.values(g).forEach((x) => x.dispose()), [g]);
+  const { pylonX, deckY, halfLength, pylonTopY } = BRIDGE;
 
   return (
     <group position={[2100, 0, 700]} rotation={[0, Math.PI / 2, 0]}>
-      {/* deck */}
-      <mesh position={[0, 58, 0]}>
-        <boxGeometry args={[4600, 5, 22]} />
+      <mesh geometry={g.concrete}>
         <meshStandardMaterial
-          color={mixHex("#131c26", "#7a848d", day)}
+          color={mixHex("#2a333d", "#c9c4b8", day)}
+          roughness={0.85}
+          emissive="#2a3b52"
+          emissiveIntensity={0.3 * night}
+        />
+      </mesh>
+      <mesh geometry={g.deck}>
+        <meshStandardMaterial
+          color={mixHex("#131c26", "#8d949a", day)}
+          roughness={0.8}
           emissive="#233246"
           emissiveIntensity={0.35 * night}
         />
       </mesh>
-      {/* towers */}
-      {[-300, 300].map((tx) =>
-        [-9, 9].map((tz) => (
-          <mesh key={`${tx}:${tz}`} position={[tx, 88, tz]}>
-            <boxGeometry args={[10, 176, 8]} />
-            <meshStandardMaterial
-              color={mixHex("#16222f", "#8b959e", day)}
-              emissive="#2a3b52"
-              emissiveIntensity={0.3 * night}
-            />
-          </mesh>
-        )),
-      )}
-      {[-300, 300].map((tx) => (
-        <mesh key={tx} position={[tx, 168, 0]}>
-          <boxGeometry args={[11, 9, 28]} />
-          <meshStandardMaterial color="#16222f" emissive="#2a3b52" emissiveIntensity={0.3} />
-        </mesh>
-      ))}
-      {/* main cables (two planes) */}
-      {[-9, 9].map((cz) => (
-        <group key={cz} position={[0, 0, cz]}>
-          {cableGeoms.map((g, i) => (
-            <mesh key={i} geometry={g}>{cableMat}</mesh>
-          ))}
-        </group>
-      ))}
-      {/* hangers on the centre span */}
-      {hangers.map((h, i) => (
-        <mesh key={i} position={[h.x, (h.top + 60) / 2, 0]}>
-          <cylinderGeometry args={[0.5, 0.5, Math.max(2, h.top - 60), 4]} />
-          <meshStandardMaterial
-            color={mixHex("#2a2018", "#7d838a", day)}
-            emissive="#c97f42"
-            emissiveIntensity={0.45 * night}
-          />
-        </mesh>
-      ))}
-      {/* tower beacons + deck lights */}
+      <lineSegments geometry={g.stays}>
+        <lineBasicMaterial color={mixHex("#e8964f", "#d7dade", day)} />
+      </lineSegments>
+      {/* pylon-top beacons + deck lights */}
       {night > 0.15 &&
-        [-300, 300].map((tx) => (
-          <Glow key={tx} position={[tx, 182, 0]} color="#ffc07a" scale={26} opacity={0.8 * night} />
+        [-pylonX, pylonX].map((tx) => (
+          <Glow key={tx} position={[tx, pylonTopY + 6, 0]} color="#ffc07a" scale={26} opacity={0.8 * night} />
         ))}
       {night > 0.15 &&
         range(11).map((i) => (
-          <Glow key={i} position={[-2000 + i * 400, 66, 0]} color="#ffd9a0" scale={15} opacity={0.5 * night} />
+          <Glow
+            key={i}
+            position={[-halfLength + 300 + i * 400, deckY + 8, 0]}
+            color="#ffd9a0"
+            scale={15}
+            opacity={0.5 * night}
+          />
         ))}
     </group>
   );
@@ -427,99 +288,35 @@ function HarborBridge() {
 function Crane({ x }: { x: number }) {
   const day = useContext(DayCtx);
   const night = 1 - day;
-  const steel = (
-    <meshStandardMaterial color={mixHex("#3a4c61", "#5e7188", day)} roughness={0.8} metalness={0.25} />
-  );
   return (
     <group position={[x, QUAY_TOP, 0]}>
-      {[-11, 11].map((lx) =>
-        [-6, -36].map((lz) => (
-          <mesh key={`${lx}:${lz}`} position={[lx, 23, lz]}>
-            <boxGeometry args={[3.2, 46, 3.2]} />
-            {steel}
-          </mesh>
-        )),
-      )}
-      {/* portal machinery house */}
-      <mesh position={[0, 49, -21]}>
-        <boxGeometry args={[27, 8, 34]} />
-        {steel}
-      </mesh>
-      {/* boom over the berth */}
-      <mesh position={[0, 55, 8]}>
-        <boxGeometry args={[5, 3, 96]} />
-        {steel}
-      </mesh>
-      {/* operator cab */}
-      <mesh position={[0, 50.5, 6]}>
-        <boxGeometry args={[4.5, 4, 5]} />
+      <StsCrane />
+      {/* operator cab window band (seaward face) */}
+      <mesh position={CRANE_LIGHTS.cab}>
+        <boxGeometry args={[3.2, 1.2, 0.1]} />
         <meshStandardMaterial color="#22303e" emissive="#ffd98a" emissiveIntensity={0.5 * night} />
       </mesh>
       {night > 0.15 && (
         <>
-          <Glow position={[0, 58, 54]} color="#ffc07a" scale={12} opacity={0.7 * night} />
-          <Glow position={[0, 60, -21]} color="#cfe3ff" scale={14} opacity={0.4 * night} />
+          <Glow position={CRANE_LIGHTS.boomTip} color="#ffc07a" scale={12} opacity={0.7 * night} />
+          <Glow position={CRANE_LIGHTS.house} color="#cfe3ff" scale={14} opacity={0.4 * night} />
         </>
       )}
     </group>
   );
 }
 
-function ContainerYard({ xMin, xMax }: { xMin: number; xMax: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const palette = useMemo(
-    () => ["#3f5872", "#4f6172", "#3d6b6b", "#565d75", "#44586a", "#607086"],
-    [],
-  );
-  const stacks = useMemo(() => {
-    const r = rng(1897);
-    const out: { x: number; z: number; tiers: number; color: string }[] = [];
-    for (const z of [-56, -72, -88, -104]) {
-      for (let x = xMin + 50; x <= xMax - 50; x += 15) {
-        if (r() < 0.32) continue;
-        out.push({ x, z, tiers: 1 + Math.floor(r() * 4), color: palette[Math.floor(r() * palette.length)] });
-      }
-    }
-    return out;
-  }, [xMin, xMax, palette]);
-
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const m = new THREE.Matrix4();
-    const col = new THREE.Color();
-    stacks.forEach((s, i) => {
-      const h = s.tiers * 2.9;
-      m.compose(
-        new THREE.Vector3(s.x, QUAY_TOP + h / 2, s.z),
-        new THREE.Quaternion(),
-        new THREE.Vector3(12, h, 2.6),
-      );
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, col.set(s.color));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [stacks]);
-
-  return (
-    <instancedMesh ref={ref} args={[undefined, undefined, stacks.length]}>
-      <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial color="#ffffff" roughness={0.9} />
-    </instancedMesh>
-  );
-}
-
 function Quay({ layout }: { layout: TwinLayout }) {
   const day = useContext(DayCtx);
   const night = 1 - day;
-  const { quayXMin, quayXMax, bollards } = layout;
+  const { quayXMin, quayXMax, bollards, fillerXs } = layout;
+  // 실제 볼라드 + 30 m 간격 고정 볼라드(안벽 전체가 끊기지 않게): 모델만 그리고 선택은 실제 볼라드만
+  const posts = useMemo(
+    () => [...bollards, ...fillerXs.map((x) => ({ id: `fill-${x}`, x, label: "", bollardId: null }))],
+    [bollards, fillerXs],
+  );
   const width = quayXMax - quayXMin + 160;
   const cx = (quayXMin + quayXMax) / 2;
-
-  const bodyRef = useRef<THREE.InstancedMesh>(null);
-  const capRef = useRef<THREE.InstancedMesh>(null);
-  const fenderRef = useRef<THREE.InstancedMesh>(null);
 
   const fenderXs = useMemo(() => {
     const xs: number[] = [];
@@ -527,25 +324,7 @@ function Quay({ layout }: { layout: TwinLayout }) {
     return xs;
   }, [quayXMin, quayXMax]);
 
-  useLayoutEffect(() => {
-    const m = new THREE.Matrix4();
-    const place = (mesh: THREE.InstancedMesh | null, pts: [number, number, number][]) => {
-      if (!mesh) return;
-      pts.forEach((p, i) => {
-        m.makeTranslation(p[0], p[1], p[2]);
-        mesh.setMatrixAt(i, m);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    };
-    place(bodyRef.current, bollards.map((b) => [b.x, QUAY_TOP + 0.75, BOLLARD_Z]));
-    place(capRef.current, bollards.map((b) => [b.x, QUAY_TOP + 1.55, BOLLARD_Z]));
-    place(fenderRef.current, fenderXs.map((x) => [x, 1.3, 0.4]));
-  }, [bollards, fenderXs]);
-
-  const craneXs = useMemo(() => {
-    const n = Math.max(2, Math.min(5, Math.floor(width / 240)));
-    return range(n).map((i) => quayXMin + 90 + ((width - 180) / Math.max(1, n - 1)) * i);
-  }, [quayXMin, width]);
+  const cranes = useMemo(() => craneXs(quayXMin, quayXMax), [quayXMin, quayXMax]);
 
   const mastXs = useMemo(() => {
     const xs: number[] = [];
@@ -555,35 +334,18 @@ function Quay({ layout }: { layout: TwinLayout }) {
 
   return (
     <group>
-      {/* quay apron */}
-      <mesh position={[cx, 0, -QUAY_DEPTH / 2]}>
-        <boxGeometry args={[width, 6, QUAY_DEPTH]} />
+      {/* quay apron body — recessed 0.3 m under the textured deck/wall planes */}
+      <mesh position={[cx, -0.15, -QUAY_DEPTH / 2 - 0.15]}>
+        <boxGeometry args={[width, 5.7, QUAY_DEPTH - 0.3]} />
         <meshStandardMaterial color={mixHex("#363d47", "#69737f", day)} roughness={0.95} />
       </mesh>
-      {/* edge stripe */}
-      <mesh position={[cx, QUAY_TOP + 0.03, -0.9]}>
-        <boxGeometry args={[width, 0.08, 1.3]} />
-        <meshStandardMaterial color="#7d8ea0" emissive="#7d8ea0" emissiveIntensity={0.22} />
-      </mesh>
-      {/* fenders on the quay wall */}
-      <instancedMesh ref={fenderRef} args={[undefined, undefined, fenderXs.length]}>
-        <cylinderGeometry args={[1, 1, 2.6, 8]} />
-        <meshStandardMaterial color="#0d0f12" roughness={1} />
-      </instancedMesh>
-      {/* bollards */}
-      <instancedMesh ref={bodyRef} args={[undefined, undefined, bollards.length]}>
-        <cylinderGeometry args={[0.55, 0.65, 1.5, 10]} />
-        <meshStandardMaterial color="#171b20" metalness={0.55} roughness={0.5} />
-      </instancedMesh>
-      <instancedMesh ref={capRef} args={[undefined, undefined, bollards.length]}>
-        <cylinderGeometry args={[0.85, 0.7, 0.4, 10]} />
-        <meshStandardMaterial color="#1c2126" metalness={0.55} roughness={0.5} />
-      </instancedMesh>
+      <QuaySurface cx={cx} width={width} day={day} plainColor={mixHex("#363d47", "#69737f", day)} />
+      <QuayFixtures bollards={posts} fenderXs={fenderXs} cx={cx} width={width} />
       {/* container cranes + yard + light masts */}
-      {craneXs.map((x) => (
+      {cranes.map((x) => (
         <Crane key={x} x={x} />
       ))}
-      <ContainerYard xMin={quayXMin} xMax={quayXMax} />
+      <ContainerStacks xMin={quayXMin} xMax={quayXMax} />
       {mastXs.map((x) => (
         <group key={x} position={[x, QUAY_TOP, -130]}>
           <mesh position={[0, 15, 0]}>
@@ -601,185 +363,15 @@ function Quay({ layout }: { layout: TwinLayout }) {
 
 /* ────────────────────────── ships ──────────────────────────────────────── */
 
-const HULL_COLORS = ["#33414f", "#3a4a5c", "#41525f", "#2f4050", "#4a5665"];
-
-function useHullGeometry({ length, beam, deckY }: ShipDims) {
-  const geom = useMemo(() => {
-    const hl = length / 2;
-    const hb = beam / 2;
-    const s = new THREE.Shape();
-    s.moveTo(-hl + 8, -hb);
-    s.lineTo(hl * 0.3, -hb);
-    s.quadraticCurveTo(hl * 0.78, -hb * 0.9, hl, 0);
-    s.quadraticCurveTo(hl * 0.78, hb * 0.9, hl * 0.3, hb);
-    s.lineTo(-hl + 8, hb);
-    s.quadraticCurveTo(-hl, hb * 0.9, -hl, 0);
-    s.quadraticCurveTo(-hl, -hb * 0.9, -hl + 8, -hb);
-    const g = new THREE.ExtrudeGeometry(s, { depth: deckY + 3, bevelEnabled: false });
-    g.rotateX(-Math.PI / 2);
-    g.translate(0, -3, 0); // 3 m of hull below the waterline
-    return g;
-  }, [length, beam, deckY]);
-  useEffect(() => () => geom.dispose(), [geom]);
-  return geom;
-}
-
-function ContainerLoad({ dims, seed }: { dims: ShipDims; seed: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const { length, beam, deckY } = dims;
-  const { units, containerDepth } = useMemo(() => {
-    const random = rng(seed);
-    const colors = ["#3f5872", "#4f6172", "#3d6b6b", "#565d75", "#44586a", "#685348"];
-    const halfLength = length / 2;
-    const rowCount = Math.max(4, Math.min(6, Math.round(beam / 6)));
-    const rowPitch = beam * 0.72 / rowCount;
-    const rows = range(rowCount).map((row) => (row - (rowCount - 1) / 2) * rowPitch);
-    const packed: { position: [number, number, number]; color: string }[] = [];
-
-    // Build the complete load once. There are intentionally no random holes:
-    // every bay remains visibly filled across React/WebSocket re-renders.
-    for (let x = -halfLength * 0.4; x <= halfLength * 0.72; x += 11.7) {
-      for (const z of rows) {
-        const tiers = random() > 0.72 ? 4 : 3;
-        for (let tier = 0; tier < tiers; tier += 1) {
-          packed.push({
-            position: [x, deckY + 1.2 + tier * 2.4, z],
-            color: colors[Math.floor(random() * colors.length)],
-          });
-        }
-      }
-    }
-    return { units: packed, containerDepth: rowPitch * 0.86 };
-  }, [beam, deckY, length, seed]);
-
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const matrix = new THREE.Matrix4();
-    const color = new THREE.Color();
-    units.forEach((unit, index) => {
-      matrix.makeTranslation(...unit.position);
-      mesh.setMatrixAt(index, matrix);
-      mesh.setColorAt(index, color.set(unit.color));
-    });
-    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [units]);
-
-  return (
-    <instancedMesh ref={ref} args={[undefined, undefined, units.length]} castShadow receiveShadow>
-      <boxGeometry args={[10.9, 2.2, containerDepth]} />
-      <meshStandardMaterial roughness={0.82} metalness={0.08} />
-    </instancedMesh>
-  );
-}
-
-function DeckCargo({ dims, seed }: { dims: ShipDims; seed: number }) {
-  const { length, beam, deckY, kind } = dims;
-  const hl = length / 2;
-
-  if (kind === "container") {
-    return <ContainerLoad dims={dims} seed={seed} />;
-  }
-  if (kind === "bulk") {
-    return (
-      <group>
-        {range(5).map((i) => (
-          <mesh key={i} position={[-hl * 0.42 + i * hl * 0.26, deckY + 0.9, 0]}>
-            <boxGeometry args={[length * 0.11, 1.8, beam * 0.6]} />
-            <meshStandardMaterial color="#39434e" roughness={0.9} />
-          </mesh>
-        ))}
-      </group>
-    );
-  }
-  if (kind === "tanker") {
-    return (
-      <group>
-        <mesh position={[0, deckY + 0.8, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.6, 0.6, length * 0.78, 6]} />
-          <meshStandardMaterial color="#4a5563" roughness={0.7} />
-        </mesh>
-        {range(3).map((i) => (
-          <mesh key={i} position={[-hl * 0.3 + i * hl * 0.32, deckY + beam * 0.05, 0]}>
-            <sphereGeometry args={[beam * 0.14, 12, 8]} />
-            <meshStandardMaterial color="#414c58" roughness={0.7} />
-          </mesh>
-        ))}
-      </group>
-    );
-  }
+function ShipModel({ dims, seed }: { dims: ShipDims & { vessel: Vessel }; seed: number }) {
+  const night = 1 - useContext(DayCtx);
   return (
     <group>
-      {range(2).map((i) => (
-        <mesh key={i} position={[-hl * 0.2 + i * hl * 0.45, deckY + 1, 0]}>
-          <boxGeometry args={[length * 0.16, 2, beam * 0.55]} />
-          <meshStandardMaterial color="#39434e" roughness={0.9} />
-        </mesh>
-      ))}
-      <mesh position={[hl * 0.35, deckY + deckY * 0.45, 0]}>
-        <cylinderGeometry args={[0.8, 1, deckY * 0.9, 6]} />
-        <meshStandardMaterial color="#2c3742" />
-      </mesh>
-    </group>
-  );
-}
-
-function ShipModel({ dims, seed }: { dims: ShipDims; seed: number }) {
-  const day = useContext(DayCtx);
-  const night = 1 - day;
-  const { length, beam, deckY } = dims;
-  const hl = length / 2;
-  const hull = useHullGeometry(dims);
-  const hullColor = useMemo(() => HULL_COLORS[seed % HULL_COLORS.length], [seed]);
-  const houseH = deckY * 0.9;
-
-  return (
-    <group>
-      <mesh geometry={hull}>
-        {/* slight emissive lift so the dark hull reads against the night sea */}
-        <meshStandardMaterial
-          color={hullColor}
-          roughness={0.75}
-          metalness={0.15}
-          emissive="#182430"
-          emissiveIntensity={mix(0.55, 0.1, day)}
-        />
-      </mesh>
-      {/* superstructure aft */}
-      <mesh position={[-hl * 0.62, deckY + houseH / 2, 0]}>
-        <boxGeometry args={[length * 0.13, houseH, beam * 0.72]} />
-        <meshStandardMaterial color="#c9d2da" roughness={0.6} />
-      </mesh>
-      {/* bridge-deck window band */}
-      <mesh position={[-hl * 0.62, deckY + houseH * 0.82, 0]}>
-        <boxGeometry args={[length * 0.132, 1.1, beam * 0.725]} />
-        <meshStandardMaterial
-          color={mixHex("#7a6a43", "#5f6d7d", day)}
-          emissive="#ffd98a"
-          emissiveIntensity={mix(1.1, 0.1, day)}
-        />
-      </mesh>
-      {/* funnel */}
-      <mesh position={[-hl * 0.72, deckY + houseH + deckY * 0.2, 0]}>
-        <cylinderGeometry args={[beam * 0.09, beam * 0.11, deckY * 0.5, 8]} />
-        <meshStandardMaterial color="#32424f" />
-      </mesh>
-      {/* bow mast + steaming light */}
-      <mesh position={[hl * 0.86, deckY + deckY * 0.4, 0]}>
-        <cylinderGeometry args={[0.3, 0.4, deckY * 0.8, 5]} />
-        <meshStandardMaterial color="#2c3742" />
-      </mesh>
+      <ShipGlb dims={dims} seed={seed} day={1 - night} vessel={dims.vessel} />
+      {/* steaming light on the foremast top (ships.py foremast at 0.86·L/2) */}
       {night > 0.15 && (
-        <Glow
-          position={[hl * 0.86, deckY + deckY * 0.85, 0]}
-          color="#fff2cf"
-          scale={7}
-          opacity={0.8 * night}
-        />
+        <Glow position={[dims.length * 0.43, dims.deckY * 1.85, 0]} color="#fff2cf" scale={7} opacity={0.8 * night} />
       )}
-      <DeckCargo dims={dims} seed={seed} />
     </group>
   );
 }
@@ -813,23 +405,26 @@ function SelectionRing({ radius }: { radius: number }) {
   );
 }
 
-function ShipTag({
+export function ShipTag({
   y,
   name,
   sub,
   risk,
   selected,
+  sensorless = false,
 }: {
   y: number;
   name: string;
   sub: string;
   risk: RiskLevel;
   selected: boolean;
+  /** 센서 없는 선박(Port-MIS 자동 계류): 위험 단계 대신 회색 점. */
+  sensorless?: boolean;
 }) {
   return (
     <Html position={[0, y, 0]} center zIndexRange={[6, 0]} style={{ pointerEvents: "none" }}>
       <div className={`twin-tag ${risk === "DANGER" ? "twin-tag--danger" : ""} ${selected ? "twin-tag--sel" : ""}`}>
-        <i className={`twin-tag-dot twin-tag-dot--${risk}`} />
+        <i className={`twin-tag-dot twin-tag-dot--${sensorless ? "OFF" : risk}`} />
         <b>{name}</b>
         <span>{sub}</span>
       </div>
@@ -880,9 +475,10 @@ function BerthedShip({
         <ShipTag
           y={place.deckY * 2.4 + 8}
           name={place.vessel.name}
-          sub={STATUS_LABEL[place.vessel.status]}
+          sub={place.vessel.source === "PORT_MIS" ? "Port-MIS · 센서 없음" : STATUS_LABEL[place.vessel.status]}
           risk={risk}
           selected={selected}
+          sensorless={place.vessel.source === "PORT_MIS"}
         />
       </group>
       {selected && <SelectionRing radius={place.length * 0.62} />}
@@ -966,12 +562,11 @@ function ApproachingShip({
 /* ────────────────────────── mooring lines & zones ──────────────────────── */
 
 /** Snap-back danger radius drawn on the quay around the bollard. */
-function DangerZone({ x, radius }: { x: number; radius: number }) {
+function DangerZone({ x, radius: r }: { x: number; radius: number }) {
   const ring = useRef<THREE.Mesh>(null);
   const wave = useRef<THREE.Mesh>(null);
   const light = useRef<THREE.PointLight>(null);
   const beacon = useRef<THREE.Mesh>(null);
-  const r = Math.min(80, Math.max(10, radius));
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
@@ -1053,12 +648,19 @@ function MooringLine({
   const [hovered, setHovered] = useState(false);
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   const ghostMat = useRef<THREE.MeshBasicMaterial>(null);
-  const monitoringActive = isLineMonitoringActive(status);
-  const risk = effectiveRisk(status);
+  // A load-cell line shows the Arduino's threshold state instead of the AI risk.
+  const now = useNow(!!status.tension);
+  const tension = tensionView(status.tension, now);
+  const monitoringActive = tension ? tension.tone !== "OFF" : isLineMonitoringActive(status);
+  const risk = tension ? TENSION_RISK[tension.tone] : effectiveRisk(status);
 
   const curve = useMemo(() => {
     const [fx, fy, fz] = placement.fairlead;
-    const to = new THREE.Vector3(placement.bollard.x, QUAY_TOP + 1.7, BOLLARD_Z);
+    const to = new THREE.Vector3(
+      placement.bollard.x + BOLLARD_EYE[0],
+      QUAY_TOP + BOLLARD_EYE[1],
+      BOLLARD_Z + BOLLARD_EYE[2],
+    );
     const from = new THREE.Vector3(fx, fy, fz);
     const dist = from.distanceTo(to);
     const sag = Math.min(3, Math.max(0.6, dist * 0.03));
@@ -1067,14 +669,18 @@ function MooringLine({
     return new THREE.QuadraticBezierCurve3(from, mid, to);
   }, [placement]);
 
-  const tube = useMemo(() => new THREE.TubeGeometry(curve, 28, 0.5, 6, false), [curve]);
+  const withSensor = isSensorLine(status);
+  const chain = useMemo(() => chainGeometry(curve, withSensor), [curve, withSensor]);
+  const tube = chain.rope;
   const hit = useMemo(() => new THREE.TubeGeometry(curve, 12, 2.6, 5, false), [curve]);
   useEffect(
     () => () => {
-      tube.dispose();
+      chain.rope.dispose();
+      chain.steel.dispose();
+      chain.cell?.dispose();
       hit.dispose();
     },
-    [tube, hit],
+    [chain, hit],
   );
 
   useEffect(() => {
@@ -1097,18 +703,29 @@ function MooringLine({
   });
 
   const mid = useMemo(() => curve.getPoint(0.5), [curve]);
-  const showTag = hovered || emphasized || risk === "DANGER";
+  const inflate = useRopeInflate(mid);
+  // 센서 없는 계류삭은 값이 없어 선택 선박이어도 가리킬 때만 표시(자동 계류 선박은 10개 안팎)
+  const showTag = hovered || (emphasized && monitoringActive) || risk === "DANGER" || !!tension;
 
   return (
     <group>
       <mesh geometry={tube}>
-        <meshStandardMaterial ref={mat} roughness={0.6} />
+        <meshStandardMaterial ref={mat} roughness={0.6} onBeforeCompile={inflate} />
       </mesh>
+      <mesh geometry={chain.steel}>
+        <meshStandardMaterial color="#8d9196" roughness={0.4} metalness={0.8} />
+      </mesh>
+      {chain.cell && (
+        <mesh geometry={chain.cell}>
+          <meshStandardMaterial color="#c9ccd0" roughness={0.35} metalness={0.8} />
+        </mesh>
+      )}
       {/* AR ghost pass: hull-occluded stretches stay readable at low opacity
           (mooring state is the primary datum of this view) */}
       <mesh geometry={tube} renderOrder={40}>
         <meshBasicMaterial
           ref={ghostMat}
+          onBeforeCompile={inflate}
           transparent
           opacity={!monitoringActive ? 0.08 : risk === "NORMAL" ? 0.16 : 0.42}
           depthTest={false}
@@ -1141,11 +758,13 @@ function MooringLine({
               className={`twin-tag-dot twin-tag-dot--${risk}`}
               style={!monitoringActive ? { background: OFFLINE_COLOR } : undefined}
             />
-            <b>{placement.lineId}</b>
+            <b>{lineName(placement.lineId)}</b>
             <span>
-              {monitoringActive
-                ? `${bollardId} · ${status.riskScore.toFixed(2)} ${RISK_LABEL[risk]}`
-                : `${bollardId} · 관제 대기`}
+              {tension && status.tension
+                ? `센서 ${status.tension.channel} · ${tension.label}${status.tension.link === "OK" ? ` · ${fmtCount(status.tension.change)} count` : ""}`
+                : monitoringActive
+                  ? `${bollardId} · ${status.riskScore.toFixed(2)} ${RISK_LABEL[risk]}`
+                  : `${bollardId} · 관제 대기`}
             </span>
           </div>
         </Html>
@@ -1234,7 +853,10 @@ function BollardMarker({
           </div>
         </Html>
       )}
-      {danger && <DangerZone x={0} radius={danger.snapbackZone?.radiusMeters ?? 30} />}
+      <group position={[0, QUAY_TOP, BOLLARD_Z]}>
+        <SensorStation lines={lines} />
+      </group>
+      {danger && <DangerZone x={0} radius={snapbackRadius(danger)} />}
     </group>
   );
 }
@@ -1303,6 +925,8 @@ export interface PortSceneProps {
   onSelectLine: (line: LineStatus) => void;
   onSelectBollard: (bollardId: string) => void;
   onClearSelection: () => void;
+  /** 장면 안에 함께 그릴 오버레이(실데이터 선박·바람·선석 점검). DayCtx 안에서 렌더링됨. */
+  children?: ReactNode;
 }
 
 export function PortScene({
@@ -1317,6 +941,7 @@ export function PortScene({
   onSelectLine,
   onSelectBollard,
   onClearSelection,
+  children,
 }: PortSceneProps) {
   // 현재 시각 → 일광 계수 (30초마다 갱신; 전환 구간에서도 스텝이 ~1% 미만)
   const [day, setDay] = useState(() => daylightFactor(hourOverride ?? hourOf(new Date())));
@@ -1339,6 +964,16 @@ export function PortScene({
     }
     return m;
   }, [lines]);
+  const dangerZones = useMemo(
+    () =>
+      layout.bollards.flatMap((post) => {
+        const danger = post.bollardId
+          ? linesByBollardId.get(post.bollardId)?.find((l) => effectiveRisk(l) === "DANGER")
+          : undefined;
+        return danger ? [{ x: post.x, z: BOLLARD_Z, r: snapbackRadius(danger) }] : [];
+      }),
+    [layout.bollards, linesByBollardId],
+  );
   const vesselRisk = useMemo(() => {
     const m = new Map<string, RiskLevel>();
     for (const l of lines) {
@@ -1351,6 +986,7 @@ export function PortScene({
   return (
     <Canvas
       dpr={[1, 1.75]}
+      shadows="soft"
       gl={{ antialias: true, powerPreference: "high-performance" }}
       camera={{ position: [-290, 170, 390], fov: 46, near: 1, far: 6500 }}
       onCreated={({ gl }) => {
@@ -1364,15 +1000,19 @@ export function PortScene({
 
       <ambientLight intensity={env.ambient} />
       <hemisphereLight color={env.hemiSky} groundColor={env.hemiGround} intensity={env.hemi} />
-      <directionalLight position={env.sunPos} intensity={env.sun} color={env.sunColor} />
+      <SceneFx env={env} />
 
       <SkyDome />
+      {/* CC0 HDRI image-based lighting for PBR reflections; scaled down at night */}
+      <Suspense fallback={null}>
+        <Environment files={`${import.meta.env.BASE_URL}twin/env/sky_1k.hdr`} environmentIntensity={0.08 + 0.32 * day} />
+      </Suspense>
       {day < 0.35 && (
         <Stars radius={2200} depth={300} count={2200} factor={7} saturation={0} fade speed={0.5} />
       )}
       <Moon />
       <Sun />
-      <Sea />
+      <SeaSurface day={day} layout={layout} />
       <Land />
       <HarborBridge />
       <Quay layout={layout} />
@@ -1425,6 +1065,8 @@ export function PortScene({
         />
       ))}
 
+      <Workers layout={layout} lines={lines} zones={dangerZones} />
+
       <OrbitControls
         makeDefault
         enableDamping
@@ -1436,6 +1078,7 @@ export function PortScene({
         minPolarAngle={0.12}
       />
       <CameraRig focus={focus} />
+      {children}
       </DayCtx.Provider>
     </Canvas>
   );

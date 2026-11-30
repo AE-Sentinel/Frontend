@@ -5,6 +5,8 @@ import { effectiveRisk, isLineMonitoringActive } from "../twin/palette";
 import { api } from "../lib/api";
 import { currentPiezoBands, piezoAeEstimate, piezoBand, piezoGuideBands, piezoLoadRatio } from "../lib/piezo";
 import { PiezoSensorPicker } from "../components/PiezoSensorPicker";
+import { TensionPanel } from "../components/TensionPanel";
+import { tensionView } from "../lib/tension";
 import {
   fromEvent,
   syntheticReading,
@@ -42,6 +44,8 @@ export function LineDetail({
   const risk = effectiveRisk(line);
   const score = monitoringActive ? line.riskScore : 0;
   const physicalDeviceOffline = line.sensorMode === "DEVICE" && !line.deviceOnline;
+  // Gateway-mapped load cell (no IoT binding): hide the "센서 미연동" binding card while it reports.
+  const tensionLive = tensionView(line.tension, Date.now()) != null;
 
   // Real ML event features when the moored line has one; else synthetic.
   const [event, setEvent] = useState<EventRecord | null>(null);
@@ -180,6 +184,8 @@ export function LineDetail({
         </div>
         <div className="slideover-body">
           {bindingError && <div className="alert-msg">{bindingError}</div>}
+          <TensionPanel lines={[line]} />
+          {!tensionLive && (
           <div className={`sensor-card sensor-card--${line.sensorMode}`} data-guide="line-sensor-binding">
             <div className="sensor-card-head">
               <RadioTower size={15} />
@@ -225,6 +231,7 @@ export function LineDetail({
               )
             )}
           </div>
+          )}
 
           <div className="rope-canvas">
             <span className="rope-tag">three.js · 실시간 홋줄 상태</span>
@@ -272,9 +279,9 @@ export function LineDetail({
                 <div style={{ minWidth: 96 }}>
                   <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>
                     {measuredFreq.toFixed(1)}
-                    <span style={{ fontSize: 13, fontWeight: 500 }}> Hz</span>
+                    <span style={{ fontSize: 14, fontWeight: 500 }}> Hz</span>
                   </div>
-                  <div className="muted" style={{ fontSize: 11 }}>
+                  <div className="muted" style={{ fontSize: 14 }}>
                     {physicalDeviceOffline
                       ? "기본값 · 센서 수신 대기"
                       : liveReadingFresh
@@ -285,11 +292,11 @@ export function LineDetail({
                   </div>
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 5 }}>
                     <span className="muted">추정 장력</span>
                     <b>{Math.round((measuredLoadRatio ?? 0) * 100)}% MBL</b>
                   </div>
-                  <div style={{ height: 8, background: "var(--wire)", borderRadius: 4, overflow: "hidden" }}>
+                  <div style={{ height: 8, background: "var(--surface-strong)", borderRadius: 4, overflow: "hidden" }}>
                     <div
                       style={{
                         width: `${Math.round((measuredLoadRatio ?? 0) * 100)}%`,
@@ -300,7 +307,7 @@ export function LineDetail({
                   </div>
                 </div>
               </div>
-              <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+              <div className="muted" style={{ fontSize: 14, marginTop: 4 }}>
                 {physicalDeviceOffline
                   ? "센서가 오프라인이므로 현재값을 기본값 0 Hz로 표시합니다. 마지막 이력은 정밀 분석에서 확인할 수 있습니다."
                   : "압전 센서는 진동수만 계측합니다. 아래 음향(AE) 특징량은 taut-cable 관계(T ∝ f²)로 추정한 값입니다."}
@@ -325,7 +332,7 @@ export function LineDetail({
                 </div>
               )}
               {piezoGuide && (
-                <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+                <div className="muted" style={{ fontSize: 14, marginTop: 6 }}>
                   현재 가이드 기준은 slack {piezoGuide.slackHz} Hz, critical {piezoGuide.criticalHz} Hz 입니다.
                   실제 이벤트 판정은 이 진동수 기준에 더해 ML 추론과 5개 이벤트 시간 정책을 함께 반영합니다.
                 </div>
@@ -339,7 +346,7 @@ export function LineDetail({
                 {ae.sensorKind === "piezo" ? "음향 방출(AE) · 진동수 기반 추정" : "음향 방출(AE) 이벤트 분석"}
                 <span
                   className="badge"
-                  style={{ fontSize: 10, color: ae.sensorKind === "piezo" ? "var(--caution)" : ae.live ? "var(--normal)" : "var(--muted)" }}
+                  style={{ fontSize: 14, color: ae.sensorKind === "piezo" ? "var(--caution)" : ae.live ? "var(--normal)" : "var(--muted)" }}
                 >
                   {ae.sensorKind === "piezo" ? "추정" : ae.live ? "실시간" : "합성(데모)"}
                 </span>
@@ -370,19 +377,19 @@ export function LineDetail({
           )}
 
           {!line.vesselId && (
-            <div className="alert-msg" style={{ background: "var(--wire)", color: "var(--graphite)", borderColor: "var(--line)" }}>
+            <div className="alert-msg" style={{ background: "var(--surface-strong)", color: "var(--body)", borderColor: "var(--hairline)" }}>
               미계선 상태(접안 선박 없음) — 위험도는 항상 정상입니다.
             </div>
           )}
 
-          {line.vesselId && line.sensorMode === "PENDING" && (
+          {line.vesselId && line.sensorMode === "PENDING" && !tensionLive && (
             <div className="alert-msg">
               이 계류삭에는 센서가 연결되지 않아 측정·위험 판정을 시작할 수 없습니다.
             </div>
           )}
 
           {line.vesselId && line.sensorMode === "DEVICE" && !line.deviceOnline && (
-            <div className="alert-msg" style={{ background: "var(--wire)", color: "var(--graphite)", borderColor: "var(--line)" }}>
+            <div className="alert-msg" style={{ background: "var(--surface-strong)", color: "var(--body)", borderColor: "var(--hairline)" }}>
               실센서 연결 또는 다음 측정값을 기다리고 있습니다. 현재값은 기본값 0 Hz이며 목업 수치는 표시하지 않습니다.
             </div>
           )}
@@ -411,7 +418,7 @@ export function LineDetail({
               닫기
             </button>
           </div>
-          <div className="muted" style={{ fontSize: 11 }}>
+          <div className="muted" style={{ fontSize: 14 }}>
             {line.lineId} · 갱신 {line.updatedAt}
           </div>
         </div>
