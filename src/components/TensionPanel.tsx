@@ -1,7 +1,7 @@
 import { Siren, TriangleAlert } from "lucide-react";
 import { Panel } from "./Panel";
 import { lineName } from "../lib/realVesselMooring";
-import { fmtCount, TENSION_METHOD, TENSION_UNIT, tensionLines, useNow, type TensionTone } from "../lib/tension";
+import { fmtCount, TENSION_METHOD, TENSION_UNIT, TENSION_ZONE_M, tensionLines, useNow, type TensionTone } from "../lib/tension";
 import type { LineStatus } from "../lib/types";
 
 const BADGE: Record<TensionTone, string> = { DANGER: "DANGER", NORMAL: "NORMAL", WARN: "CAUTION", OFF: "OFFLINE" };
@@ -62,7 +62,10 @@ export function TensionPanel({ lines, onSelectLine }: { lines: LineStatus[]; onS
         경광등 {live ? `${latest.t.relay ? "ON" : "OFF"} (릴레이 출력 명령)` : "상태 확인 불가"} · 자동 경보{" "}
         {live ? (latest.t.armed ? "활성" : "해제") : "확인 불가"} · {latest.t.transport} · 마지막 수신 {hms(latest.t.receivedAt)}
       </p>
-      <p className="tn-note">영점 대비 ADC 변화량입니다. 실제 장력(N)이나 AI 파단 확률이 아닙니다.</p>
+      <p className="tn-note">
+        영점 대비 ADC 변화량입니다. 실제 장력(N)이나 AI 파단 확률이 아닙니다. 경고 시 위험 반경 {TENSION_ZONE_M} m는 계산값이
+        아닌 표시용 기준입니다.
+      </p>
     </Panel>
   );
 }
@@ -84,7 +87,7 @@ export function TensionBanner({ lines, onSelectLine }: { lines: LineStatus[]; on
             {alarms
               .map((a) => `변화량 ${fmtCount(a.t.change)} ${TENSION_UNIT} (켜짐 ${fmtCount(a.t.onCount)} / 해제 ${fmtCount(a.t.offCount)})`)
               .join(" · ")}{" "}
-            · 경광등 {alarms[0].t.relay ? "ON" : "OFF"}
+            · 경광등 {alarms[0].t.relay ? "ON" : "OFF"} · 기준 반경 {TENSION_ZONE_M} m(표시용) 밖 대피 유도
           </p>
         </div>
         <button className="btn-sm" onClick={() => onSelectLine(alarms[0].line)}>

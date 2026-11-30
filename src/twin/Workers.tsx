@@ -5,6 +5,8 @@ import * as THREE from "three";
 import type { LineStatus } from "../lib/types";
 import { BOLLARD_Z, craneXs, QUAY_TOP, type TwinLayout } from "./layout";
 import { SCENE_RISK } from "./palette";
+import { isSensorLine } from "./models/MooringRig";
+import { isTensionAlarm, TENSION_ZONE_M, useNow } from "../lib/tension";
 import { createWorkers, type Circle, type Worker, type WorkerSite } from "./people";
 
 const WORKER_COUNT = 60;
@@ -86,7 +88,11 @@ export function Workers({ layout, lines, zones }: { layout: TwinLayout; lines: L
   useEffect(() => mesh.dispose, [mesh]);
 
   const site = useMemo<WorkerSite>(() => {
-    const used = new Set(lines.flatMap((l) => (l.bollardId ? [l.bollardId] : [])));
+    // Gather around sensor-monitored lines: spread over every moored line, 60 people
+    // thin out to one per ~80 m on a 5 km quay and vanish from any ship view.
+    const moored = lines.filter((l) => l.bollardId);
+    const sensed = moored.filter((l) => l.vesselId && isSensorLine(l));
+    const used = new Set((sensed.length ? sensed : moored).map((l) => l.bollardId));
     const homes = layout.bollards.filter((p) => p.bollardId && used.has(p.bollardId)).map((p) => p.x);
     return {
       homes: homes.length ? homes : layout.bollards.map((p) => p.x),
@@ -102,7 +108,18 @@ export function Workers({ layout, lines, zones }: { layout: TwinLayout; lines: L
     };
   }, [layout, lines]);
 
-  useFrame((_, dt) => mesh.draw(sim.update(dt, site, zones)));
+  // Tension alarms carry no AI snapback zone: evacuate around a fixed display radius.
+  const tensionPosts = useMemo(() => {
+    const xs = new Map(layout.bollards.flatMap((p) => (p.bollardId ? [[p.bollardId, p.x] as const] : [])));
+    return lines.flatMap((l) => (l.tension && l.bollardId && xs.has(l.bollardId) ? [{ line: l, x: xs.get(l.bollardId)! }] : []));
+  }, [layout, lines]);
+  const now = useNow(tensionPosts.length > 0);
+  const allZones = useMemo(() => {
+    const extra = tensionPosts.filter((p) => isTensionAlarm(p.line, now)).map((p) => ({ x: p.x, z: BOLLARD_Z, r: TENSION_ZONE_M }));
+    return extra.length ? [...zones, ...extra] : zones;
+  }, [zones, tensionPosts, now]);
+
+  useFrame((_, dt) => mesh.draw(sim.update(dt, site, allZones)));
 
   return (
     <group>
@@ -113,7 +130,7 @@ export function Workers({ layout, lines, zones }: { layout: TwinLayout; lines: L
           <meshBasicMaterial color={SCENE_RISK.NORMAL.emissive} transparent opacity={0.8} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
         {/* 이름표는 대피 중에만 표시: 평상시에는 같은 위치의 선박 태그와 겹침 */}
-        {zones.length > 0 && (
+        {allZones.length > 0 && (
           <Html position={[0, 6, 0]} center zIndexRange={[6, 0]} style={{ pointerEvents: "none" }}>
             <div className="twin-tag">
               <i className="twin-tag-dot twin-tag-dot--NORMAL" />

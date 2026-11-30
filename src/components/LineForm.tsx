@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal } from "./Modal";
 import { PiezoSensorPicker } from "./PiezoSensorPicker";
 import { api, type LineInput } from "../lib/api";
+import { bindTensionLine, boundChannel, useTensionBinding } from "../lib/tension";
 import type { Bollard, LineStatus, RiskLevel, SensorMode, Vessel } from "../lib/types";
 
 const MAX_LINES_PER_BOLLARD = 2;
@@ -35,6 +36,17 @@ export function LineForm({
   const [lines, setLines] = useState<LineStatus[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Load-cell sensors 1/2 are bound per channel on the server (no IoT Thing per line).
+  const [binding] = useTensionBinding();
+  const [useTension, setUseTension] = useState(false);
+  const [tensionChannel, setTensionChannel] = useState<1 | 2 | null>(null);
+  useEffect(() => {
+    const bound = existing ? boundChannel(binding, existing.lineId) : null;
+    if (bound) {
+      setUseTension(true);
+      setTensionChannel(bound);
+    }
+  }, [binding, existing]);
 
   useEffect(() => {
     api.listBollards().then(setBollards).catch(() => setBollards([]));
@@ -65,7 +77,11 @@ export function LineForm({
   const derivedBerth = selectedBollard?.berthId ?? existing?.berthId ?? "berth-01";
 
   const submit = async () => {
-    if (sensorMode === "DEVICE" && !sensorId.trim()) {
+    if (useTension && !tensionChannel) {
+      setError("연결할 장력센서(센서 1 또는 센서 2)를 선택하세요.");
+      return;
+    }
+    if (sensorMode === "DEVICE" && !useTension && !sensorId.trim()) {
       setError("AWS IoT 목록에서 이 계류삭에 부착할 피에조 센서를 선택하세요.");
       return;
     }
@@ -79,9 +95,10 @@ export function LineForm({
       vesselId: vesselId || null,
     };
     try {
+      let savedLineId = existing?.lineId ?? "";
       if (edit && existing) {
         await api.updateLine(existing.lineId, body);
-        if (existing.sensorMode !== "DEVICE" && sensorMode === "DEVICE") {
+        if (existing.sensorMode !== "DEVICE" && sensorMode === "DEVICE" && !useTension) {
           await api.provisionLine(existing.lineId, {
             sensorMode: "DEVICE",
             sensorId: sensorId.trim(),
@@ -92,13 +109,15 @@ export function LineForm({
       else {
         const createBody: LineInput = {
           ...body,
-          sensorMode,
-          sensorId: sensorMode === "DEVICE" ? sensorId.trim() : undefined,
+          sensorMode: useTension ? "PENDING" : sensorMode,
+          sensorId: sensorMode === "DEVICE" && !useTension ? sensorId.trim() : undefined,
         };
-        await api.createLine(
+        const created = await api.createLine(
           lineId.trim() ? { ...createBody, lineId: lineId.trim() } : createBody,
         );
+        savedLineId = created.lineId;
       }
+      await bindTensionLine(binding, savedLineId, useTension ? tensionChannel : null);
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "저장 실패");
@@ -198,18 +217,47 @@ export function LineForm({
                   ["PENDING", "센서 설치 후 연결", "계류삭만 먼저 등록하고 측정은 시작하지 않음"],
                 ] as [SensorMode, string, string][]
               ).map(([mode, title, desc]) => (
-                <label key={mode} className={`sensor-choice-item ${sensorMode === mode ? "sensor-choice-item--on" : ""}`}>
+                <label key={mode} className={`sensor-choice-item ${sensorMode === mode && !useTension ? "sensor-choice-item--on" : ""}`}>
                   <input
                     type="radio"
                     name="lineSensorMode"
-                    checked={sensorMode === mode}
-                    onChange={() => setSensorMode(mode)}
+                    checked={sensorMode === mode && !useTension}
+                    onChange={() => {
+                      setSensorMode(mode);
+                      setUseTension(false);
+                    }}
                   />
                   <span><b>{title}</b><em>{desc}</em></span>
                 </label>
               ))}
+              <label className={`sensor-choice-item ${useTension ? "sensor-choice-item--on" : ""}`}>
+                <input type="radio" name="lineSensorMode" checked={useTension} onChange={() => setUseTension(true)} />
+                <span>
+                  <b>장력센서(로드셀) 연결</b>
+                  <em>현재 연결된 장력센서 1, 2 중 하나를 이 계류삭에 연결. 다른 계류삭에 연결돼 있으면 이 계류삭으로 옮김</em>
+                </span>
+              </label>
             </div>
-            {sensorMode === "DEVICE" && (
+            {useTension && (
+              <select
+                className="select-light"
+                value={tensionChannel ?? ""}
+                onChange={(e) => setTensionChannel(e.target.value ? (Number(e.target.value) as 1 | 2) : null)}
+              >
+                <option value="">— 장력센서 선택 —</option>
+                {binding?.channels.map((c) => (
+                  <option key={c.channel} value={c.channel}>
+                    장력센서 {c.channel} · 현재 {c.lineId ?? "게이트웨이 기본값"}
+                  </option>
+                )) ?? (
+                  <>
+                    <option value="1">장력센서 1</option>
+                    <option value="2">장력센서 2</option>
+                  </>
+                )}
+              </select>
+            )}
+            {sensorMode === "DEVICE" && !useTension && (
               <PiezoSensorPicker
                 selectedSensorId={sensorId}
                 onSelect={setSensorId}

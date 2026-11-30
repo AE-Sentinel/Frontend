@@ -4,7 +4,7 @@ import { Environment, Html, Line, OrbitControls, Stars } from "@react-three/drei
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { lineName } from "../lib/realVesselMooring";
-import { fmtCount, TENSION_RISK, tensionView, useNow } from "../lib/tension";
+import { fmtCount, isTensionAlarm, TENSION_RISK, TENSION_ZONE_M, tensionView, useNow } from "../lib/tension";
 import type { LineStatus, RiskLevel, Vessel } from "../lib/types";
 import {
   ACCENT,
@@ -791,6 +791,8 @@ function BollardMarker({
   const risk = worstRisk(monitoredLines.map((l) => effectiveRisk(l)));
   const used = lines.length;
   const danger = lines.find((l) => effectiveRisk(l) === "DANGER");
+  const now = useNow(lines.some((l) => l.tension));
+  const tensionAlarm = !danger && lines.some((l) => isTensionAlarm(l, now));
   const clickable = !!post.bollardId;
   const ringColor = monitoredLines.length > 0 ? SCENE_RISK[risk].emissive : "#5b6b7a";
 
@@ -856,7 +858,11 @@ function BollardMarker({
       <group position={[0, QUAY_TOP, BOLLARD_Z]}>
         <SensorStation lines={lines} />
       </group>
-      {danger && <DangerZone x={0} radius={snapbackRadius(danger)} />}
+      {danger ? (
+        <DangerZone x={0} radius={snapbackRadius(danger)} />
+      ) : (
+        tensionAlarm && <DangerZone x={0} radius={TENSION_ZONE_M} />
+      )}
     </group>
   );
 }

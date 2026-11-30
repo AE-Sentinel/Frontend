@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { MessageSquare, Settings, Ship } from "lucide-react";
+import { Mail, MessageSquare, Settings, Ship } from "lucide-react";
 import {
   BerthToggle,
   GuideButton,
@@ -395,6 +395,7 @@ export function AppLayout() {
                 <h2>관리</h2>
                 {manageLink("/vessels", <Ship size={20} aria-hidden />, "선박 · 계류삭")}
                 {manageLink("/recipients", <MessageSquare size={20} aria-hidden />, "SMS 수신자")}
+                {manageLink("/email-recipients", <Mail size={20} aria-hidden />, "이메일 수신자")}
                 {manageLink("/settings", <Settings size={20} aria-hidden />, "환경 설정")}
               </>
             }

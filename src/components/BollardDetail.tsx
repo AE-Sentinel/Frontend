@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Cable, Pencil, Plus, Trash2, Unplug } from "lucide-react";
 import { api } from "../lib/api";
+import { bindTensionLine, boundChannel, useTensionBinding } from "../lib/tension";
 import { effectiveRisk, isLineMonitoringActive } from "../twin/palette";
 import type { Bollard, LineStatus, RiskLevel, Vessel } from "../lib/types";
 
@@ -14,7 +15,8 @@ const MAX = 2;
 /** Bollard detail side panel.
  *
  * Bollards are quay attachment/geometry assets only. Every piezo sensor is
- * owned by an individual mooring line and is managed from the line form/detail.
+ * owned by an individual mooring line and is managed from the line form/detail;
+ * load-cell sensors 1/2 can also be bound to a line right here.
  */
 export function BollardDetail({
   bollard,
@@ -72,6 +74,10 @@ export function BollardDetail({
     );
     if (ok) setAttaching(false);
   };
+
+  const [binding, setBinding] = useTensionBinding(!readOnly);
+  const bindTension = (line: LineStatus, channel: 1 | 2 | null) =>
+    run(async () => setBinding(await bindTensionLine(binding, line.lineId, channel)), "장력센서 연결 실패");
 
   const detach = (line: LineStatus) =>
     run(() => api.updateLine(line.lineId, { bollardId: null }), "연결 해제 실패");
@@ -188,12 +194,29 @@ export function BollardDetail({
                       {line.lineId}
                     </button>
                     <span className="muted" style={{ flex: 1 }}>
-                      {line.sensorMode === "DEVICE" ? line.sensorId : line.sensorMode === "VIRTUAL" ? "시연 센서" : "센서 미연동"}
+                      {boundChannel(binding, line.lineId)
+                        ? `장력센서 ${boundChannel(binding, line.lineId)}`
+                        : line.sensorMode === "DEVICE" ? line.sensorId : line.sensorMode === "VIRTUAL" ? "시연 센서" : "센서 미연동"}
                       {moored ? ` · ${vesselName(line.vesselId)}` : " · 미계선"}
                     </span>
                     <span className={`badge ${monitoringActive ? `badge--${risk}` : "badge--OFFLINE"}`}>
                       {monitoringActive ? RISK_LABEL[risk] : "관제 대기"}
                     </span>
+                    {!readOnly && (
+                      <select
+                        className="select-light"
+                        style={{ width: "auto", padding: "4px 8px" }}
+                        value={boundChannel(binding, line.lineId) ?? ""}
+                        disabled={busy || !binding}
+                        onChange={(e) => bindTension(line, e.target.value ? (Number(e.target.value) as 1 | 2) : null)}
+                        aria-label={`${line.lineId} 장력센서 연결`}
+                        title="장력센서 연결"
+                      >
+                        <option value="">장력센서 없음</option>
+                        <option value="1">장력센서 1</option>
+                        <option value="2">장력센서 2</option>
+                      </select>
+                    )}
                     {!readOnly && (
                       <button
                         className="icon-btn icon-btn--act"

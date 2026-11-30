@@ -6,6 +6,7 @@ import type {
   Bollard,
   DashboardSummary,
   DepartureResult,
+  EmailRecipient,
   EventRecord,
   EventWorkflowStatus,
   LineLayout,
@@ -18,6 +19,7 @@ import type {
   RiskLevel,
   SensorMode,
   SmsRecipient,
+  TensionBinding,
   Vessel,
   VesselStatus,
 } from "./types";
@@ -176,6 +178,13 @@ export const api = {
   deleteEvent: (id: string) => req<DeleteResult>("DELETE", `/v1/events/${encodeURIComponent(id)}`),
 
   // --- operator settings ---
+  getTensionBinding: () => req<TensionBinding>("GET", "/v1/settings/tension-binding"),
+  setTensionBinding: (channel: 1 | 2, lineId: string | null) =>
+    req<TensionBinding>("PUT", "/v1/settings/tension-binding", { channel, lineId }),
+  listEmailRecipients: () => req<EmailRecipient[]>("GET", "/v1/email-recipients"),
+  addEmailRecipient: (email: string) => req<EmailRecipient>("POST", "/v1/email-recipients", { email }),
+  deleteEmailRecipient: (id: string) =>
+    req<{ deleted: boolean; id: string }>("DELETE", `/v1/email-recipients/${encodeURIComponent(id)}`),
   getPiezoBands: () => req<PiezoBandSettings>("GET", "/v1/settings/piezo-bands"),
   updatePiezoBands: (body: Partial<PiezoBandSettings>) =>
     req<PiezoBandSettings>("PUT", "/v1/settings/piezo-bands", body),

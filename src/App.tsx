@@ -8,6 +8,7 @@ import { Dashboard } from "./features/Dashboard";
 import { EventsHistory } from "./features/EventsHistory";
 import { SettingsManage } from "./features/SettingsManage";
 import { SmsRecipientsManage } from "./features/SmsRecipientsManage";
+import { EmailRecipientsManage } from "./features/EmailRecipientsManage";
 import { VesselsManage } from "./features/VesselsManage";
 import { Statistics } from "./features/Statistics";
 import { Report } from "./features/Report";
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="/calls" element={<PortCallsPage />} />
           <Route path="/events" element={<EventsHistory />} />
           <Route path="/recipients" element={<SmsRecipientsManage />} />
+          <Route path="/email-recipients" element={<EmailRecipientsManage />} />
           <Route path="/settings" element={<SettingsManage />} />
           <Route path="/vessels" element={<VesselsManage />} />
         </Route>

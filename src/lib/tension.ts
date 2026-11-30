@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { LineStatus, RiskLevel, TensionSnapshot } from "./types";
+import { api } from "./api";
+import type { LineStatus, RiskLevel, TensionBinding, TensionSnapshot } from "./types";
 
 /** 장력센서(로드셀 2채널) 임계값 경고 표시 규칙. 판정은 아두이노가 하고 화면은 전송된 상태만 반영함.
  *  값은 영점 대비 ADC count 변화량이며 Hz, N, AI 확률로 바꾸지 않음. */
@@ -46,6 +47,12 @@ export function tensionView(t: TensionSnapshot | null | undefined, nowMs: number
   return { tone: "OFF", label, stale: false };
 }
 
+/** 장력 경고 계류삭 볼라드에 그리는 위험 반경(m). ADC count로 계산한 값이 아닌 표시용 기준값(스냅백 기본값과 같음). */
+export const TENSION_ZONE_M = 30;
+
+export const isTensionAlarm = (line: Pick<LineStatus, "tension">, nowMs: number) =>
+  tensionView(line.tension, nowMs)?.tone === "DANGER";
+
 export const fmtCount = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("ko-KR"));
 
 export function tensionLines(lines: LineStatus[], nowMs: number): { line: LineStatus; t: TensionSnapshot; view: TensionView }[] {
@@ -67,4 +74,29 @@ export function useNow(active: boolean, ms = 1_000): number {
     return () => window.clearInterval(t);
   }, [active, ms]);
   return now;
+}
+
+/** 웹 장력센서 연결 상태. 계류삭 추가 폼과 볼라드 상세에서 사용. */
+export function useTensionBinding(enabled = true) {
+  const [binding, setBinding] = useState<TensionBinding | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    api.getTensionBinding().then((b) => alive && setBinding(b)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return [binding, setBinding] as const;
+}
+
+export const boundChannel = (binding: TensionBinding | null, lineId: string): 1 | 2 | null =>
+  binding?.channels.find((c) => c.lineId === lineId)?.channel ?? null;
+
+/** lineId를 채널에 연결(channel=null이면 이 계류삭의 연결 해제). 바뀐 연결 상태를 반환. */
+export async function bindTensionLine(binding: TensionBinding | null, lineId: string, channel: 1 | 2 | null) {
+  const current = boundChannel(binding, lineId);
+  if (channel === current) return binding;
+  if (channel === null) return current ? api.setTensionBinding(current, null) : binding;
+  return api.setTensionBinding(channel, lineId);
 }

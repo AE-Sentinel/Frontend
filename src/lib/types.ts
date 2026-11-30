@@ -32,6 +32,19 @@ export interface LineStatus {
   tension?: TensionSnapshot | null; // load-cell threshold frame, separate from AI riskLevel
 }
 
+/** 경보 이메일 수신자 = SNS 경보 토픽의 이메일 구독. 확인 전(PENDING)에는 id가 없어 삭제할 수 없음. */
+export interface EmailRecipient {
+  id: string | null;
+  email: string;
+  status: "CONFIRMED" | "PENDING";
+}
+
+/** 웹에서 지정한 장력센서 채널 → 계류삭 연결. lineId가 null이면 게이트웨이 실행 인자를 사용. */
+export interface TensionBinding {
+  channels: { channel: 1 | 2; lineId: string | null }[];
+  updatedAt?: string | null;
+}
+
 /** 장력센서 임계값 프레임(tension.frame.v1). 값은 영점 대비 ADC count 변화량이며 N이 아님. */
 export interface TensionSnapshot {
   channel: 1 | 2;
