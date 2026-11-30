@@ -149,7 +149,7 @@ export function SettingsManage() {
           센서 1, 2의 켜짐 기준과 해제 기준(ADC count)을 USB 게이트웨이를 통해 아두이노에 적용합니다. 아두이노가 새 값을
           확인하면 적용 완료로 표시됩니다.
         </div>
-        {/* tension-controls 번들(public/assets/tension-controls-v2.js)이 이 자리에 설정 패널을 붙임 */}
+        {/* tension-controls 번들(public/assets/tension-controls-v3.js)이 이 자리에 설정 패널을 붙임 */}
         <div id="tension-threshold-slot" />
       </section>
     </div>

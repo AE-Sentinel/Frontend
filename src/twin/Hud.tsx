@@ -99,9 +99,9 @@ export function LineRow({
         ? `${readingAgeSeconds}초 전`
         : `${Math.floor(readingAgeSeconds / 60)}분 전`;
   const sensorLabel = tension && line.tension
-    ? `장력센서 ${line.tension.channel} · ${line.tension.link === "OK" ? `${fmtCount(line.tension.change)} count` : "값 없음"}`
+    ? `복합센서 ${line.tension.channel} · ${line.tension.link === "OK" ? `${fmtCount(line.tension.change)} count` : "값 없음"}`
     : tensionChannelOf(line)
-    ? `장력센서 ${tensionChannelOf(line)} · ${line.deviceOnline ? "온라인" : "오프라인"}`
+    ? `복합센서 ${tensionChannelOf(line)} · ${line.deviceOnline ? "온라인" : "오프라인"}`
     : line.sensorMode === "DEVICE" && !line.deviceOnline
     ? "0.0 Hz · 오프라인"
     : reading

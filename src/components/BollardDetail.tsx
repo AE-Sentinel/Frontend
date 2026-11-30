@@ -77,7 +77,7 @@ export function BollardDetail({
 
   const [binding, setBinding] = useTensionBinding(!readOnly);
   const bindTension = (line: LineStatus, channel: 1 | 2 | null) =>
-    run(async () => setBinding(await bindTensionLine(binding, line.lineId, channel)), "장력센서 연결 실패");
+    run(async () => setBinding(await bindTensionLine(binding, line.lineId, channel)), "복합센서 연결 실패");
 
   const detach = (line: LineStatus) =>
     run(() => api.updateLine(line.lineId, { bollardId: null }), "연결 해제 실패");
@@ -195,8 +195,8 @@ export function BollardDetail({
                     </button>
                     <span className="muted" style={{ flex: 1 }}>
                       {boundChannel(binding, line.lineId)
-                        ? `장력센서 ${boundChannel(binding, line.lineId)}`
-                        : tensionChannelOf(line) ? `장력센서 ${tensionChannelOf(line)}`
+                        ? `복합센서 ${boundChannel(binding, line.lineId)}`
+                        : tensionChannelOf(line) ? `복합센서 ${tensionChannelOf(line)}`
                         : line.sensorMode === "DEVICE" ? line.sensorId : line.sensorMode === "VIRTUAL" ? "시연 센서" : "센서 미연동"}
                       {moored ? ` · ${vesselName(line.vesselId)}` : " · 미계선"}
                     </span>
@@ -210,12 +210,12 @@ export function BollardDetail({
                         value={boundChannel(binding, line.lineId) ?? ""}
                         disabled={busy || !binding}
                         onChange={(e) => bindTension(line, e.target.value ? (Number(e.target.value) as 1 | 2) : null)}
-                        aria-label={`${line.lineId} 장력센서 연결`}
-                        title="장력센서 연결"
+                        aria-label={`${line.lineId} 복합센서 연결`}
+                        title="복합센서 연결"
                       >
-                        <option value="">장력센서 없음</option>
-                        <option value="1">장력센서 1</option>
-                        <option value="2">장력센서 2</option>
+                        <option value="">복합센서 없음</option>
+                        <option value="1">복합센서 1</option>
+                        <option value="2">복합센서 2</option>
                       </select>
                     )}
                     {!readOnly && (

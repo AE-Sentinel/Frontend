@@ -13,8 +13,8 @@
         document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
       } catch (e) { document.documentElement.dataset.theme = "light"; }
     </script>
-    <!-- shortcut: 복합센서 역치 실시간 설정은 팀원 번들(tension-controls/, v2 SHA256 87eea0a9)을 그대로 사용하고 환경 설정 화면의 #tension-threshold-slot에 붙음. React 컴포넌트로 통합할 때 이 줄과 public/assets 파일을 제거할 것 -->
-    <script defer src="/assets/tension-controls-v2.js"></script>
+    <!-- shortcut: 복합센서 역치 실시간 설정은 팀원 번들(tension-controls/, v3 SHA256 8f6625bd)을 그대로 사용하고 환경 설정 화면의 #tension-threshold-slot에 붙음. React 컴포넌트로 통합할 때 이 줄과 public/assets 파일을 제거할 것 -->
+    <script defer src="/assets/tension-controls-v3.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,13 +1,13 @@
 import { validateValues, readbackMatches } from './logic.mjs';
 
 const fmt = n => Number.isFinite(n) ? n.toLocaleString('ko-KR') : '—';
-const labels = ['대기', '영점 설정 중', '감시 중지', '감시 중', '장력 경고', '센서 오류', '경광등 시험'];
+const labels = ['대기', '영점 설정 중', '감시 중지', '감시 중', '복합센서 경고', '센서 오류', '경광등 시험'];
 
 export function installControls(api) {
   if (document.getElementById('ae-tension-controls')) return;
   const host = document.createElement('section');
   host.id = 'ae-tension-controls';
-  host.setAttribute('aria-label', '장력센서 역치 실시간 설정');
+  host.setAttribute('aria-label', '복합센서 역치 실시간 설정');
   const layout = document.createElement('style');
   layout.textContent = '.dash-rail:has(>#ae-tension-controls[data-expanded="true"]){overflow-y:auto}.dash-rail:has(>#ae-tension-controls[data-expanded="true"])>.pn-guide{flex:none}';
   host.append(layout);

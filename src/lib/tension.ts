@@ -13,7 +13,7 @@ export const TENSION_HIDE_MS = 30 * 60_000;
 export const TENSION_METHOD = "복합센서 임계값 경고";
 export const TENSION_UNIT = "ADC count";
 
-const STATE_LABEL = ["센서 대기", "영점 설정 중", "경보 비활성", "감시 중", "장력 경고", "센서 오류", "경광등 테스트"];
+const STATE_LABEL = ["센서 대기", "영점 설정 중", "경보 비활성", "감시 중", "복합센서 경고", "센서 오류", "경광등 테스트"];
 
 /** DANGER 경고, NORMAL 감시 중, WARN 센서 오류와 테스트, OFF 대기, 영점, 비활성, 끊김(정상 아님). */
 export type TensionTone = "DANGER" | "NORMAL" | "WARN" | "OFF";

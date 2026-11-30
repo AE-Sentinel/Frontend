@@ -9,7 +9,7 @@ npm test
 npm run build
 ```
 
-`dist/tension-controls-v2.js`를 `frontend/public/assets/`에 복사해 커밋하고 index.html의 head에 `<script defer src="/assets/tension-controls-v2.js"></script>`가 있는지 확인한다. 루트 `npm run build`만으로 이 추가 모듈이 자동 포함되지는 않는다. 기존 운영 배포본에 이미 있는 스크립트 태그를 중복 추가하지 않는다.
+`dist/tension-controls-v3.js`를 `frontend/public/assets/`에 복사해 커밋하고 index.html의 head에 `<script defer src="/assets/tension-controls-v3.js"></script>`가 있는지 확인한다. 루트 `npm run build`만으로 이 추가 모듈이 자동 포함되지는 않는다. 기존 운영 배포본에 이미 있는 스크립트 태그를 중복 추가하지 않는다.
 
 이 번들은 별도 Amplify 인스턴스로 기존 Cognito 세션을 사용한다. `entry.js`를 앱에 직접 import해 기존 Amplify OAuth 설정을 덮어쓰지 않는다. 다른 환경에 배포할 때 entry.js의 공개 Cognito/API 식별자를 해당 환경으로 변경한다. 인증서와 개인키는 필요 없다.
 

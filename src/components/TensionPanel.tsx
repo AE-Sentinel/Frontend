@@ -138,7 +138,7 @@ export function TensionBanner({ lines, onSelectLine }: { lines: LineStatus[]; on
       <TriangleAlert size={22} aria-hidden className="twin-banner-icon" />
       <div>
         <b>
-          장력센서 {faults[0].view.label} · {faults.map((f) => `센서 ${f.t.channel}`).join(", ")}
+          복합센서 {faults[0].view.label} · {faults.map((f) => `센서 ${f.t.channel}`).join(", ")}
         </b>
         <p>
           {faults[0].view.stale

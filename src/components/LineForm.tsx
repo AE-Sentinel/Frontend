@@ -78,7 +78,7 @@ export function LineForm({
 
   const submit = async () => {
     if (useTension && !tensionChannel) {
-      setError("연결할 장력센서(센서 1 또는 센서 2)를 선택하세요.");
+      setError("연결할 복합센서(센서 1 또는 센서 2)를 선택하세요.");
       return;
     }
     if (sensorMode === "DEVICE" && !useTension && !sensorId.trim()) {
@@ -233,8 +233,8 @@ export function LineForm({
               <label className={`sensor-choice-item ${useTension ? "sensor-choice-item--on" : ""}`}>
                 <input type="radio" name="lineSensorMode" checked={useTension} onChange={() => setUseTension(true)} />
                 <span>
-                  <b>장력센서(로드셀) 연결</b>
-                  <em>현재 연결된 장력센서 1, 2 중 하나를 이 계류삭에 연결. 다른 계류삭에 연결돼 있으면 이 계류삭으로 옮김</em>
+                  <b>복합센서(로드셀) 연결</b>
+                  <em>현재 연결된 복합센서 1, 2 중 하나를 이 계류삭에 연결. 다른 계류삭에 연결돼 있으면 이 계류삭으로 옮김</em>
                 </span>
               </label>
             </div>
@@ -244,15 +244,15 @@ export function LineForm({
                 value={tensionChannel ?? ""}
                 onChange={(e) => setTensionChannel(e.target.value ? (Number(e.target.value) as 1 | 2) : null)}
               >
-                <option value="">— 장력센서 선택 —</option>
+                <option value="">— 복합센서 선택 —</option>
                 {binding?.channels.map((c) => (
                   <option key={c.channel} value={c.channel}>
-                    장력센서 {c.channel} · 현재 {c.lineId ?? "게이트웨이 기본값"}
+                    복합센서 {c.channel} · 현재 {c.lineId ?? "게이트웨이 기본값"}
                   </option>
                 )) ?? (
                   <>
-                    <option value="1">장력센서 1</option>
-                    <option value="2">장력센서 2</option>
+                    <option value="1">복합센서 1</option>
+                    <option value="2">복합센서 2</option>
                   </>
                 )}
               </select>
