@@ -13,6 +13,8 @@
         document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
       } catch (e) { document.documentElement.dataset.theme = "light"; }
     </script>
+    <!-- shortcut: 장력 임계값 설정 패널은 팀원 검증 번들(Frontend feat/live-tension-thresholds의 tension-controls, SHA256 5500cf27)을 그대로 사용함. React 컴포넌트로 통합할 때 이 줄과 public/assets 파일을 제거할 것 -->
+    <script defer src="/assets/tension-controls-v1.js"></script>
   </head>
   <body>
     <div id="root"></div>
