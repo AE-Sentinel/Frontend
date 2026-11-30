@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { validateValues, readbackMatches } from './logic.mjs';
+const desired=[{on:10000,off:3000},{on:20000,off:5000}];
+assert.deepEqual(validateValues(desired),desired);
+for (const value of [[],[{on:99,off:0},{on:1000,off:0}],[{on:100,off:100},{on:1000,off:0}],[{on:NaN,off:0},{on:1000,off:0}]]) assert.throws(()=>validateValues(value));
+const command={values:desired,issuedAtMs:10000,expiresAtMs:25000};
+const status={online:true,serverTimeMs:12000,channels:desired.map((v,i)=>({channel:i+1,online:true,onCount:v.on,offCount:v.off,observedAt:new Date(11000).toISOString()}))};
+assert.equal(readbackMatches(status,command),true);
+assert.equal(readbackMatches({...status,online:false},command),false);
+assert.equal(readbackMatches({...status,serverTimeMs:25001},command),false);
+assert.equal(readbackMatches({...status,channels:status.channels.map(c=>({...c,observedAt:new Date(9000).toISOString()}))},command),false);
+assert.equal(readbackMatches({...status,channels:[status.channels[0],{...status.channels[1],onCount:5000}]},command),false);
+console.log('PASS: validation, fresh two-channel readback, stale/offline/partial update handling');

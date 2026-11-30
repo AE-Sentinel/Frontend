@@ -1,0 +1,15 @@
+{
+  "name": "ae-sentinel-tension-controls",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node logic.test.mjs"
+  },
+  "dependencies": {
+    "aws-amplify": "6.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5"
+  }
+}
