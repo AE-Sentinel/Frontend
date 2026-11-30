@@ -29,7 +29,7 @@ export function Panel({
   guide?: string;
   /** 로딩 중 표시할 스켈레톤. 실제 콘텐츠 배치에 맞춤. 없으면 목록 행 3개. */
   skeleton?: ReactNode;
-  /** 헤더의 "전체 보기"로 카드를 화면 크기로 확대. 기본 사용. */
+  /** 헤더의 "크게 보기"로 카드를 화면 크기로 확대. 기본 사용. */
   expandable?: boolean;
   children?: ReactNode;
 }) {
@@ -89,9 +89,9 @@ export function useFullView() {
 
 export function FullViewButton({ full, onToggle }: { full: boolean; onToggle: () => void }) {
   return (
-    <button type="button" className="btn-sm full-toggle" onClick={onToggle} aria-label={full ? "전체 보기 닫기" : "전체 보기"}>
+    <button type="button" className="btn-sm full-toggle" onClick={onToggle} aria-label={full ? "크게 보기 닫기" : "크게 보기"}>
       {full ? <Minimize2 size={14} aria-hidden /> : <Maximize2 size={14} aria-hidden />}
-      {full ? "닫기" : "전체 보기"}
+      {full ? "닫기" : "크게 보기"}
     </button>
   );
 }
